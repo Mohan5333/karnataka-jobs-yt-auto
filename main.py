@@ -40,22 +40,14 @@ def main() -> None:
     links = fetch_latest_article_links(limit=25)
     print(f"[main] Found {len(links)} article links on homepage.")
 
-    # Process oldest new articles first so YouTube timeline stays chronological
+    # Pick newest, richest, verified job notifications first (skip empty news/opinion pieces)
     candidates = [item for item in links if item["canon_url"] not in uploaded_urls]
-    candidates.reverse()
-
-    processed = 0
-    for item in candidates:
-        if processed >= config.MAX_VIDEOS_PER_RUN:
-            print(f"[main] Reached MAX_VIDEOS_PER_RUN={config.MAX_VIDEOS_PER_RUN}. Remaining will run next hour.")
-            break
-
+    parsed_candidates = []
+    for item in candidates[:12]:
         if item.get("category", "").lower() in config.SKIP_CATEGORIES:
-            print(f"[main] Skipping category '{item['category']}': {item['title']}")
             continue
-
         try:
-            article = parse_article(
+            art = parse_article(
                 item["url"],
                 fallback_category=item.get("category", ""),
                 fallback_last_date=item.get("last_date", ""),
@@ -63,21 +55,33 @@ def main() -> None:
         except Exception as exc:
             print(f"[main] Failed parsing {item['url']}: {exc}")
             continue
-
-        # Duplicate story check (e.g., two posts for BEL 25 trainee engineer posts)
-        if article.content_hash in seen_hashes:
-            print(f"[main] Skipping duplicate recruitment: {article.title}")
-            uploaded_urls.add(article.url)
+        if art.content_hash in seen_hashes:
+            print(f"[main] Skipping duplicate recruitment: {art.title}")
+            uploaded_urls.add(art.url)
             state["uploaded"].append(
                 {
-                    "url": article.url,
-                    "title": article.title,
+                    "url": art.url,
+                    "title": art.title,
                     "skipped_duplicate": True,
                     "timestamp": datetime.now(timezone.utc).isoformat(),
                 }
             )
             save_state(state_path, state)
             continue
+        if art.data_score < 2:
+            print(f"[main] Skipping low-data/news article (score={art.data_score}): {art.title[:70]}")
+            continue
+        print(f"[main] Candidate score={art.data_score} pdf={art.notification_is_pdf} title={art.title[:72]}")
+        parsed_candidates.append(art)
+
+    # Sort highest-quality recruitment/PDF notifications first
+    parsed_candidates.sort(key=lambda a: (a.data_score, a.posted_date), reverse=True)
+
+    processed = 0
+    for article in parsed_candidates:
+        if processed >= config.MAX_VIDEOS_PER_RUN:
+            print(f"[main] Reached MAX_VIDEOS_PER_RUN={config.MAX_VIDEOS_PER_RUN}. Remaining will run next hour.")
+            break
 
         metadata = build_youtube_metadata(article)
         slides, thumb_kn = build_slides_and_narration(article)

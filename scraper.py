@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import io
 import json
 import re
 from dataclasses import asdict, dataclass, field
@@ -11,6 +12,10 @@ from urllib.parse import urljoin
 
 import requests
 from bs4 import BeautifulSoup
+try:
+    from pypdf import PdfReader
+except Exception:
+    PdfReader = None
 
 import config
 
@@ -60,11 +65,16 @@ class JobArticle:
     apply_link: str = ""
     notification_link: str = ""
     official_website: str = ""
+    notification_is_pdf: bool = False
+    whatsapp_link: str = ""
     summary: str = ""
+    body_text: str = ""
+    pdf_text: str = ""
     steps: List[str] = field(default_factory=list)
     documents: List[str] = field(default_factory=list)
     image_url: str = ""
     content_hash: str = ""
+    data_score: int = 0
 
     def to_dict(self) -> Dict:
         return asdict(self)
@@ -284,6 +294,79 @@ def _infer_location_from_title(title: str) -> str:
     return "Karnataka"
 
 
+def _fetch_pdf_text(url: str, max_chars: int = 6000) -> tuple[bool, str]:
+    """Verify if notification_link is a working PDF and extract text (handles Kannada/English PDFs)."""
+    if not url or not url.startswith("http"):
+        return False, ""
+    try:
+        resp = requests.get(url, headers=HEADERS, timeout=18, stream=True)
+        if resp.status_code != 200:
+            return False, ""
+        ctype = (resp.headers.get("Content-Type") or "").lower()
+        is_pdf = "pdf" in ctype or url.lower().split("?")[0].endswith(".pdf")
+        if not is_pdf:
+            resp.close()
+            return False, ""
+        chunks = []
+        total = 0
+        for chunk in resp.iter_content(chunk_size=65536):
+            chunks.append(chunk)
+            total += len(chunk)
+            if total >= 6 * 1024 * 1024:
+                break
+        resp.close()
+        raw = b"".join(chunks)
+        if not raw.startswith(b"%PDF") or PdfReader is None:
+            return raw.startswith(b"%PDF"), ""
+        reader = PdfReader(io.BytesIO(raw))
+        texts = []
+        for page in reader.pages[:6]:
+            try:
+                t = page.extract_text() or ""
+                if t.strip():
+                    texts.append(t)
+            except Exception:
+                continue
+        joined = _clean(" ".join(texts))[:max_chars]
+        print(f"[scraper:pdf] Extracted {len(joined)} chars from PDF ({len(reader.pages)} pages): {url[:80]}")
+        return True, joined
+    except Exception as exc:
+        print(f"[scraper:pdf] Could not read PDF ({exc}): {url[:80]}")
+        return False, ""
+
+
+def _compute_data_score(article: JobArticle) -> int:
+    """Score how rich & actionable a job notification is (skip empty opinion/news articles)."""
+    low = f"{article.title} {article.slug}".lower()
+    # Skip non-recruitment court/opinion/roundup news articles
+    skip_phrases = (
+        "challenges", "may lose", "relief for", "annual 2026", "top jobs this week",
+        "exam analysis", "difficulty level", "good attempts", "court order", "olympic medal",
+    )
+    if any(p in low for p in skip_phrases):
+        return -10
+    score = 0
+    if re.search(r"\d+", article.vacancies or ""):
+        score += 4
+    if article.notification_is_pdf:
+        score += 5
+    if article.pdf_text and len(article.pdf_text) >= 200:
+        score += 4
+    if article.last_date and not _is_generic(article.last_date) and "ಶೀಘ್ರದಲ್ಲೇ" not in article.last_date:
+        score += 3
+    if article.qualification and not _is_generic(article.qualification) and "ಅಧಿಕೃತ" not in article.qualification:
+        score += 2
+    if article.salary and not _is_generic(article.salary) and "ನಮೂದಿಸಿಲ್ಲ" not in article.salary:
+        score += 2
+    if article.age_limit and not _is_generic(article.age_limit) and "ನೋಟಿಫಿಕೇಶನ್" not in article.age_limit:
+        score += 2
+    if article.apply_link and "karnatakajobshub" not in article.apply_link:
+        score += 2
+    if any(k in low for k in ("recruitment", "vacancy", "vacancies", "notification", "apply online", "posts", "admit card", "intimation slip", "result")):
+        score += 3
+    return score
+
+
 def _find_kv(kv: Dict[str, str], keywords: List[str]) -> str:
     for kw in keywords:
         for k, v in kv.items():
@@ -371,25 +454,36 @@ def parse_article(url: str, fallback_category: str = "", fallback_last_date: str
 
     apply_mode = "Offline" if "offline" in full_text[:1200].lower() and "online" not in full_text[:1200].lower() else "Online"
 
-    # Links from Important Links table / buttons
+    # Links from Important Links table / buttons (including channel WhatsApp link if present)
     apply_link = ""
     notification_link = ""
     official_website = ""
+    whatsapp_link = ""
     for a in (main_el or soup).find_all("a", href=True):
         href = a["href"].strip()
         if not href.startswith("http") or "karnatakajobshub.pages.dev" in href or "amazon." in href or "amzn." in href:
             continue
+        if "whatsapp.com/channel/" in href.lower():
+            if not whatsapp_link:
+                whatsapp_link = href
+            continue
+        if any(s in href.lower() for s in ("t.me/share", "api.whatsapp.com", "twitter.com", "facebook.com")):
+            continue
         label = _clean(a.get_text(" ", strip=True)).lower()
         row = a.find_parent("tr")
         row_text = _clean(row.get_text(" ", strip=True)).lower() if row else label
-        if ("apply" in row_text or "registration" in row_text) and not apply_link:
-            apply_link = href
-        elif ("notification" in row_text or "pdf" in row_text or "notice" in row_text) and not notification_link:
+        if ("notification" in row_text or "pdf" in row_text or href.lower().split("?")[0].endswith(".pdf")) and not notification_link:
             notification_link = href
+        elif ("apply" in row_text or "registration" in row_text) and not apply_link:
+            apply_link = href
         elif ("official" in row_text or "website" in row_text) and not official_website:
             official_website = href
     if not official_website:
-        official_website = apply_link or notification_link or url
+        official_website = apply_link or notification_link or ""
+    if not notification_link and official_website:
+        notification_link = official_website
+
+    notif_is_pdf, pdf_text = _fetch_pdf_text(notification_link)
 
     # Summary paragraph
     summary = ""
@@ -438,10 +532,15 @@ def parse_article(url: str, fallback_category: str = "", fallback_last_date: str
         apply_link=apply_link or official_website,
         notification_link=notification_link or official_website,
         official_website=official_website,
+        notification_is_pdf=notif_is_pdf,
+        whatsapp_link=whatsapp_link,
         summary=summary,
+        body_text=full_text[:3500],
+        pdf_text=pdf_text,
         steps=steps,
         documents=documents,
         image_url=image_url,
     )
+    article.data_score = _compute_data_score(article)
     article.content_hash = normalize_dedup_key(title, organization, re.sub(r"\D+", "", vacancies))
     return article

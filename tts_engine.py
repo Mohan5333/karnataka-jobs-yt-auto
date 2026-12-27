@@ -103,7 +103,7 @@ def _synthesize_gemini(text: str, out_base: Path, voice_seed: str = "") -> Path:
         }
         for model_name in models_to_try:
             url = f"https://generativelanguage.googleapis.com/v1beta/models/{model_name}:generateContent"
-            for attempt in range(2):
+            for attempt in range(3):
                 resp = requests.post(url, json=payload, headers=headers, timeout=90)
                 if resp.status_code == 200:
                     data = resp.json()
@@ -111,8 +111,10 @@ def _synthesize_gemini(text: str, out_base: Path, voice_seed: str = "") -> Path:
                     break
                 last_err = f"{model_name}/{voice_name} -> {resp.status_code}: {resp.text[:220]}"
                 print(f"[tts:gemini] Attempt {attempt + 1} failed ({last_err})")
-                if resp.status_code == 429 and attempt == 0:
-                    time.sleep(8)
+                if resp.status_code == 429 and attempt < 2:
+                    wait_s = 14 * (attempt + 1)
+                    print(f"[tts:gemini] Waiting {wait_s}s to keep consistent voice={voice_name}...")
+                    time.sleep(wait_s)
                     continue
                 break
             if data is not None:

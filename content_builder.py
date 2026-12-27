@@ -221,46 +221,55 @@ def _adapt_video_with_gemini(article: JobArticle, slides: List[Dict], kind_kn: s
         "start_date": article.start_date,
         "last_date": article.last_date,
         "apply_mode": article.apply_mode,
+        "has_verified_pdf": article.notification_is_pdf,
         "summary": article.summary[:350],
+        "full_article_text": (article.body_text or "")[:2500],
+        "official_pdf_text": (article.pdf_text or "")[:5000],
         "steps": article.steps[:5],
         "documents": article.documents[:6],
     }
 
     prompt = (
         "You are an expert Kannada YouTube job-news creator (better than Udyoga Bindu & Udyoga Deepa).\n"
-        "FIRST, silently think about this specific article's type, audience (SSLC/PUC/Degree/Teacher/Central/State), "
-        "and urgency so the script feels 100% custom-written — NOT a repetitive template.\n\n"
-        "STRICT OUTPUT RULES — PURE KANNADA ONLY:\n"
-        "1. EVERY narration line and EVERY display label/value in the JSON MUST be in PURE, natural KANNADA script.\n"
+        "FIRST, read `official_pdf_text` and `full_article_text` carefully to extract EVERY REAL, EXACT FACT "
+        "(exact vacancies, exact start/last/exam dates, exact qualification, exact age limit & SC/ST/OBC/Cat-1 relaxation, "
+        "exact pay scale/salary, exact fee, exact selection stages, exact required documents).\n\n"
+        "STRICT OUTPUT RULES — PURE KANNADA, NATURAL HUMAN CREATOR:\n"
+        "1. EVERY narration line and EVERY display label/value MUST be in PURE, natural KANNADA script.\n"
         "   - ZERO English letters (A-Z) allowed inside narration strings!\n"
-        "   - Spell acronyms phonetically in Kannada (e.g. NTPC -> ಎನ್ ಟಿ ಪಿ ಸಿ, KGBV -> ಕೆ ಜಿ ಬಿ ವಿ, RRB -> ಆರ್ ಆರ್ ಬಿ, "
-        "SSC -> ಎಸ್ ಎಸ್ ಸಿ, PDF -> ಪಿ ಡಿ ಎಫ್, CBT -> ಸಿ ಬಿ ಟಿ, OBC -> ಒ ಬಿ ಸಿ, SC -> ಎಸ್ ಸಿ, ST -> ಎಸ್ ಟಿ, KEA -> ಕೆ ಇ ಎ, PGCET -> ಪಿ ಜಿ ಸಿ ಇ ಟಿ).\n"
-        "   - Use natural Kannada digits/words or standard numerals where clear, NO English words like 'online', 'salary', 'location', 'disclaimer', 'apply', 'subscribe', 'like', 'share' (write ಆನ್‌ಲೈನ್, ವೇತನ, ಸ್ಥಳ, ಸೂಚನೆ, ಅರ್ಜಿ ಸಲ್ಲಿಸಿ, ಸಬ್‌ಸ್ಕ್ರೈಬ್, ಲೈಕ್, ಶೇರ್).\n"
-        "2. HUMAN CREATOR FLOW (narration):\n"
-        "   - Opening hero narration starts warmly with 'ನಮಸ್ಕಾರ ಕರ್ನಾಟಕ!' or 'ನಮಸ್ಕಾರ ವೀಕ್ಷಕರೇ!' and a punchy hook specific to this notification.\n"
-        "   - Cover EVERY confirmed fact naturally: organization, total vacancies (or exam/admit update), job location (NEVER say Karnataka if the job is in Telangana/Assam/All India!), exact pay scale — if salary says 'ನಮೂದಿಸಿಲ್ಲ', explicitly state that pay scale is NOT mentioned in the notification and must be checked in the official PDF!\n"
-        "   - Mention age limit & relaxation, fees, selection process, required documents, and step-by-step guidance directing viewers ONLY to the links in the description (NEVER mention any website name or domain!).\n"
-        "   - End warmly with a summary reminder to verify the official PDF + Like/Subscribe/Bell/Share CTA.\n"
-        "3. FACTUAL ACCURACY: Do NOT invent vacancies, dates, fees, or salaries.\n"
-        "4. Return ONLY a valid JSON object with these exact keys:\n"
+        "   - Spell acronyms phonetically in Kannada (e.g. NTPC -> ಎನ್ ಟಿ ಪಿ ಸಿ, KSFES -> ಕೆ ಎಸ್ ಎಫ್ ಇ ಎಸ್, KGBV -> ಕೆ ಜಿ ಬಿ ವಿ, "
+        "RRB -> ಆರ್ ಆರ್ ಬಿ, SSC -> ಎಸ್ ಎಸ್ ಸಿ, PDF -> ಪಿ ಡಿ ಎಫ್, CBT -> ಸಿ ಬಿ ಟಿ, OBC -> ಒ ಬಿ ಸಿ, SC -> ಎಸ್ ಸಿ, ST -> ಎಸ್ ಟಿ, KEA -> ಕೆ ಇ ಎ, NABARD -> ನಬಾರ್ಡ್).\n"
+        "   - NO English words like 'online', 'salary', 'location', 'disclaimer', 'apply', 'subscribe', 'like', 'share' in narration.\n"
+        "2. SINGLE CRISP GREETING & NO REPETITIVE 'CHECK NOTIFICATION' FILLER:\n"
+        "   - Start slide 2 (hero) with ONLY ONE natural greeting (NEVER say 'ನಮಸ್ಕಾರ ಕರ್ನಾಟಕ! ನಮಸ್ಕಾರ ವೀಕ್ಷಕರೇ' twice!).\n"
+        "   - DO NOT repeat 'ಅಧಿಕೃತ ನೋಟಿಫಿಕೇಶನ್ ನೋಡಿ' or 'ಅಧಿಕೃತ ವೆಬ್‌ಸೈಟ್ ನೋಡಿ' on every slide! Give viewers real exact facts extracted from the article/PDF.\n"
+        "   - Mention ONLY ONCE near the end (outro/apply) that dates or rules may change/extend so viewers should double-check the official link before applying.\n"
+        "   - If `has_verified_pdf` is true, refer to the official PDF link below. If false, refer to the official portal link below (NEVER claim a PDF link exists if `has_verified_pdf` is false!).\n"
+        "   - Invite viewers warmly to join the Telegram/WhatsApp channel in the description for instant alerts (sound like a real human creator, not a robot!).\n"
+        "3. Slide 1 (`disclaimer`) narration: a SHORT, natural 1-sentence Kannada disclaimer (max 16 words) that will play while the disclaimer text types onto screen.\n"
+        "4. FACTUAL ACCURACY: Extract exact facts from `official_pdf_text` / `full_article_text` / `title`. NEVER invent numbers, dates, fees, or salaries. If a field is truly absent in ALL text, briefly state that it isn't specified yet rather than repeating boilerplate.\n"
+        "5. Return ONLY a valid JSON object with these exact keys:\n"
         "{\n"
         '  "narrations": { "<slide_index_str>": "<pure Kannada spoken script>", ... },\n'
         '  "hero_headline": "<short punchy Kannada headline>",\n'
         '  "hero_subheadline": "<clean Kannada summary line under 85 chars>",\n'
         '  "hero_kicker": "<category & location in pure Kannada>",\n'
         '  "org_kn": "<organization name in Kannada, under 28 chars>",\n'
-        '  "vac_kn": "<vacancies in Kannada, under 22 chars>",\n'
-        '  "qual_kn": "<qualification in Kannada, under 28 chars>",\n'
-        '  "salary_kn": "<salary or ನಮೂದಿಸಿಲ್ಲ in Kannada, under 32 chars>",\n'
-        '  "location_kn": "<location in Kannada, under 24 chars>",\n'
-        '  "age_kn": "<age limit in Kannada, under 38 chars>",\n'
-        '  "selection_kn": "<selection process in Kannada, under 38 chars>",\n'
-        '  "last_date_kn": "<last date in Kannada, under 22 chars>",\n'
-        '  "steps_kn": ["<3 to 5 concise pure Kannada steps>"],\n'
-        '  "docs_kn": ["<4 to 6 concise pure Kannada documents or checklist items>"],\n'
+        '  "vac_kn": "<exact vacancies in Kannada, under 22 chars>",\n'
+        '  "qual_kn": "<exact qualification in Kannada, under 32 chars>",\n'
+        '  "salary_kn": "<exact salary/pay scale in Kannada, under 34 chars>",\n'
+        '  "location_kn": "<exact location in Kannada, under 24 chars>",\n'
+        '  "age_kn": "<exact age limit + relaxation in Kannada, under 48 chars>",\n'
+        '  "selection_kn": "<exact selection stages in Kannada, under 44 chars>",\n'
+        '  "start_date_kn": "<exact start date in Kannada, under 24 chars>",\n'
+        '  "last_date_kn": "<exact last date in Kannada, under 24 chars>",\n'
+        '  "fee_gen_kn": "<exact General/OBC fee in Kannada, under 32 chars>",\n'
+        '  "fee_res_kn": "<exact SC/ST/Cat-1/PwD fee in Kannada, under 32 chars>",\n'
+        '  "steps_kn": ["<4 to 5 concise pure Kannada steps>"],\n'
+        '  "docs_kn": ["<4 to 6 concise pure Kannada required documents>"],\n'
         '  "tip_kn": "<one helpful pure Kannada tip for applicants>"\n'
         "}\n\n"
-        f"Article Facts JSON:\n{json.dumps(article_facts, ensure_ascii=False)}\n\n"
+        f"Article Facts & Extracted PDF Text JSON:\n{json.dumps(article_facts, ensure_ascii=False)}\n\n"
         f"Draft Narrations JSON (keep exact keys {list(drafts.keys())}):\n{json.dumps(drafts, ensure_ascii=False)}"
     )
 
@@ -332,9 +341,15 @@ def _adapt_video_with_gemini(article: JobArticle, slides: List[Dict], kind_kn: s
                 ]
                 s["caption"] = f"ವಿದ್ಯಾರ್ಹತೆ: {qual_kn} | ವೇತನ: {salary_kn}"
             elif st == "dates_age":
+                if adapted.get("start_date_kn"):
+                    s["timeline"][1]["value"] = _short(str(adapted["start_date_kn"]), 26)
                 s["timeline"][2]["value"] = ld_kn
                 s["highlights"][0]["value"] = age_kn
                 s["highlights"][1]["value"] = sel_kn
+                if adapted.get("fee_gen_kn"):
+                    s["highlights"][2]["value"] = _short(str(adapted["fee_gen_kn"]), 34)
+                if adapted.get("fee_res_kn"):
+                    s["highlights"][3]["value"] = _short(str(adapted["fee_res_kn"]), 34)
                 s["caption"] = f"ಕೊನೆಯ ದಿನಾಂಕ: {ld_kn} | ವಯೋಮಿತಿ: {age_kn}"
             elif st == "documents":
                 docs_kn = adapted.get("docs_kn")
@@ -420,11 +435,18 @@ def build_youtube_metadata(article: JobArticle) -> Dict:
     link_lines = []
     if getattr(config, "TELEGRAM_URL", ""):
         link_lines.append(_link_line("Join Telegram Channel / ಟೆಲಿಗ್ರಾಮ್ ಚಾನೆಲ್:", config.TELEGRAM_URL))
-    notif_line = _link_line("Official Notification PDF / ಅಧಿಕೃತ ಅಧಿಸೂಚನೆ ಪಿಡಿಎಫ್:", article.notification_link)
-    apply_line = _link_line("Apply Online / Official Portal / ನೇರ ಅರ್ಜಿ ಲಿಂಕ್:", article.apply_link)
+    if getattr(article, "whatsapp_link", ""):
+        link_lines.append(_link_line("Join WhatsApp Channel / ವಾಟ್ಸಾಪ್ ಚಾನೆಲ್:", article.whatsapp_link))
+    notif_label = (
+        "Official Notification PDF / ಅಧಿಕೃತ ಅಧಿಸೂಚನೆ ಪಿಡಿಎಫ್:"
+        if getattr(article, "notification_is_pdf", False)
+        else "Official Recruitment Portal / ಅಧಿಕೃತ ಪೋರ್ಟಲ್:"
+    )
+    notif_line = _link_line(notif_label, article.notification_link)
+    apply_line = _link_line("Apply Online / ನೇರ ಅರ್ಜಿ ಲಿಂಕ್:", article.apply_link)
     if notif_line:
         link_lines.append(notif_line)
-    if apply_line and apply_line != notif_line and article.apply_link != article.notification_link:
+    if apply_line and article.apply_link != article.notification_link:
         link_lines.append(apply_line)
     link_lines = [ln for ln in link_lines if ln]
 
@@ -595,22 +617,42 @@ def build_slides_and_narration(article: JobArticle) -> tuple[List[Dict], Dict]:
         ]
     )
 
+    # Rotate greetings & intro taglines per video so every video opens freshly!
+    import hashlib
+    seed_idx = int(hashlib.sha1((article.slug or article.title).encode("utf-8")).hexdigest(), 16)
+    greetings = ["ನಮಸ್ಕಾರ ಸ್ನೇಹಿತರೆ,", "ಎಲ್ಲರಿಗೂ ನಮಸ್ಕಾರ,", "ಸ್ವಾಗತ ಸ್ನೇಹಿತರೆ,"]
+    taglines = [
+        "ಪ್ರತಿದಿನ ನಿಖರ ಕರ್ನಾಟಕ ಮತ್ತು ಕೇಂದ್ರ ಸರ್ಕಾರಿ ಉದ್ಯೋಗ ಮಾಹಿತಿ",
+        "ಹೊಸ ನೇಮಕಾತಿ, ದಿನಾಂಕ ಮತ್ತು ಅರ್ಹತೆಯ ಸಂಪೂರ್ಣ ವಿವರ",
+        "ಸರ್ಕಾರಿ ಉದ್ಯೋಗಾಕಾಂಕ್ಷಿಗಳಿಗಾಗಿ ಸರಳ ಕನ್ನಡ ಮಾರ್ಗದರ್ಶಿ",
+    ]
+    greeting = greetings[seed_idx % len(greetings)]
+    intro_tagline = taglines[seed_idx % len(taglines)]
+
+    link_speech = (
+        "ಕೆಳಗಿನ ಡಿಸ್ಕ್ರಿಪ್ಶನ್‌ನಲ್ಲಿ ಅಧಿಕೃತ ಅಧಿಸೂಚನೆ ಪಿ ಡಿ ಎಫ್ ಮತ್ತು ನೇರ ಅರ್ಜಿ ಲಿಂಕ್ ನೀಡಿದ್ದೇವೆ."
+        if getattr(article, "notification_is_pdf", False)
+        else "ಕೆಳಗಿನ ಡಿಸ್ಕ್ರಿಪ್ಶನ್‌ನಲ್ಲಿ ಅಧಿಕೃತ ಪೋರ್ಟಲ್ ಲಿಂಕ್ ನೀಡಿದ್ದೇವೆ, ಅಲ್ಲಿ ನೇರವಾಗಿ ವಿವರ ನೋಡಿ."
+    )
+    if getattr(article, "whatsapp_link", "") or getattr(config, "TELEGRAM_URL", ""):
+        link_speech += " ತಕ್ಷಣದ ಅಪ್‌ಡೇಟ್‌ಗಳಿಗಾಗಿ ನಮ್ಮ ಟೆಲಿಗ್ರಾಮ್ ಮತ್ತು ವಾಟ್ಸಾಪ್ ಚಾನೆಲ್‌ಗೂ ಸೇರಿಕೊಳ್ಳಿ."
+
     slides: List[Dict] = [
         {
             "type": "intro",
             "brand_kn": config.CHANNEL_BRAND_KN,
-            "tagline": "ಪ್ರತಿದಿನ ನಿಖರ ಕರ್ನಾಟಕ ಮತ್ತು ಕೇಂದ್ರ ಸರ್ಕಾರಿ ಉದ್ಯೋಗ ಮಾಹಿತಿ",
+            "tagline": intro_tagline,
             "narration": "",
             "caption": "ಅಧಿಕೃತ ಉದ್ಯೋಗ ಮಾಹಿತಿ • ಸಬ್‌ಸ್ಕ್ರೈಬ್ ಮಾಡಿ",
         },
         {
             "type": "disclaimer",
             "text": (
-                "ಸೂಚನೆ: ಈ ವಿಡಿಯೋದಲ್ಲಿರುವ ಉದ್ಯೋಗ ಮಾಹಿತಿಯು ಕೇವಲ ಶೈಕ್ಷಣಿಕ ಮತ್ತು ಮಾಹಿತಿ ಉದ್ದೇಶಕ್ಕಾಗಿ ಮಾತ್ರ. "
-                "ಅರ್ಜಿ ಸಲ್ಲಿಸುವ ಮೊದಲು ಅಧಿಕೃತ ಅಧಿಸೂಚನೆ ಪಿಡಿಎಫ್ ಅನ್ನು ಕಡ್ಡಾಯವಾಗಿ ಪರಿಶೀಲಿಸಿ."
+                "ಸೂಚನೆ: ಈ ವಿಡಿಯೋದಲ್ಲಿರುವ ಮಾಹಿತಿಯು ಕೇವಲ ಶೈಕ್ಷಣಿಕ ಉದ್ದೇಶಕ್ಕಾಗಿ. "
+                "ದಿನಾಂಕಗಳು ಬದಲಾಗುವ ಸಾಧ್ಯತೆ ಇರುವುದರಿಂದ ಅರ್ಜಿ ಸಲ್ಲಿಸುವ ಮುನ್ನ ಅಧಿಕೃತ ಪೋರ್ಟಲ್ ಪರಿಶೀಲಿಸಿ."
             ),
-            "narration": "",
-            "caption": "ಪ್ರಮುಖ ಸೂಚನೆ • ಅಧಿಕೃತ ಅಧಿಸೂಚನೆ ಪರಿಶೀಲಿಸಿ",
+            "narration": "ಒಂದು ಚಿಕ್ಕ ಸೂಚನೆ. ಈ ಮಾಹಿತಿ ಶೈಕ್ಷಣಿಕ ಉದ್ದೇಶಕ್ಕಾಗಿ ಮಾತ್ರ, ಅರ್ಜಿ ಸಲ್ಲಿಸುವ ಮುನ್ನ ಅಧಿಕೃತ ಪೋರ್ಟಲ್ ಪರಿಶೀಲಿಸಿ.",
+            "caption": "ಪ್ರಮುಖ ಸೂಚನೆ • ಅಧಿಕೃತ ಮಾಹಿತಿ ಪರಿಶೀಲಿಸಿ",
         },
         {
             "type": "hero",
@@ -623,11 +665,8 @@ def build_slides_and_narration(article: JobArticle) -> tuple[List[Dict], Dict]:
                 {"label": "ಕೊನೆಯ ದಿನಾಂಕ", "value": _short(ld_kn, 22), "tone": "red"},
             ],
             "narration": (
-                f"ನಮಸ್ಕಾರ ಕರ್ನಾಟಕ! ನಮಸ್ಕಾರ ವೀಕ್ಷಕರೇ. "
-                f"ಇಂದು {org_kn} ಸಂಸ್ಥೆಯಿಂದ ಮಹತ್ವದ {kind_kn} ಅಪ್‌ಡೇಟ್ ಪ್ರಕಟವಾಗಿದೆ. "
-                f"{vac_speech} "
-                f"ಮೊದಲು ಒಂದು ಚಿಕ್ಕ ಸೂಚನೆ, ಈ ಮಾಹಿತಿ ಕೇವಲ ಶೈಕ್ಷಣಿಕ ಉದ್ದೇಶಕ್ಕಾಗಿ, ಅರ್ಜಿ ಸಲ್ಲಿಸುವ ಮೊದಲು ಅಧಿಕೃತ ಅಧಿಸೂಚನೆಯನ್ನು ತಪ್ಪದೇ ಓದಿ. "
-                f"ಈಗ ಸಂಪೂರ್ಣ ವಿವರಗಳನ್ನು ಒಂದೊಂದಾಗಿ ತಿಳಿದುಕೊಳ್ಳೋಣ."
+                f"{greeting} ಇಂದು {org_kn} ಸಂಸ್ಥೆಯಿಂದ ಮಹತ್ವದ {kind_kn} ಅಪ್‌ಡೇಟ್ ಬಂದಿದೆ. "
+                f"{vac_speech} ಈಗ ಸಂಪೂರ್ಣ ಅರ್ಹತೆ, ವಯೋಮಿತಿ, ವೇತನ ಮತ್ತು ಅರ್ಜಿ ವಿಧಾನವನ್ನು ಹಂತ ಹಂತವಾಗಿ ತಿಳಿದುಕೊಳ್ಳೋಣ."
             ),
             "caption": f"{org_kn} {kind_kn} — {ld_kn}",
         },
@@ -697,8 +736,8 @@ def build_slides_and_narration(article: JobArticle) -> tuple[List[Dict], Dict]:
             "official_link": _short(article.apply_link or article.official_website, 62),
             "narration": (
                 "ಈಗ ಸುಲಭವಾಗಿ ಅರ್ಜಿ ಸಲ್ಲಿಸುವ ವಿಧಾನವನ್ನು ನೋಡೋಣ. "
-                "ಕೆಳಗಿನ ಡಿಸ್ಕ್ರಿಪ್ಶನ್‌ನಲ್ಲಿ ಅಧಿಕೃತ ಅಧಿಸೂಚನೆ ಪಿ ಡಿ ಎಫ್ ಮತ್ತು ನೇರ ಅರ್ಜಿ ಲಿಂಕ್ ನೀಡಿದ್ದೇವೆ. "
-                "ಆ ಲಿಂಕ್ ಕ್ಲಿಕ್ ಮಾಡಿ ಪೂರ್ತಿ ವಿವರಗಳನ್ನು ಓದಿ, ಸರಿಯಾದ ದಾಖಲೆಗಳೊಂದಿಗೆ ನಿಮ್ಮ ಅರ್ಜಿಯನ್ನು ಸಲ್ಲಿಸಿ."
+                f"{link_speech} "
+                "ದಿನಾಂಕ ಅಥವಾ ನಿಯಮಗಳಲ್ಲಿ ಬದಲಾವಣೆಗಳಾಗಬಹುದು, ಆದ್ದರಿಂದ ಅರ್ಜಿ ಸಲ್ಲಿಸುವ ಮುನ್ನ ಲಿಂಕ್‌ನಲ್ಲಿರುವ ಮಾಹಿತಿಯನ್ನು ಒಮ್ಮೆ ಖಚಿತಪಡಿಸಿಕೊಳ್ಳಿ."
             ),
             "caption": "ಡಿಸ್ಕ್ರಿಪ್ಶನ್‌ನಲ್ಲಿರುವ ಲಿಂಕ್ ಮೂಲಕ ಅರ್ಜಿ ಸಲ್ಲಿಸಿ",
         },

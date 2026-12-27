@@ -472,6 +472,22 @@ body.dark .slide-disclaimer {
   font-size: 27px; font-weight: 800; color: #78350f;
 }
 
+/* INTERACTIVE PROGRESSIVE-REVEAL & SPOTLIGHT STATES */
+.anim-dim { opacity: 0.24; transform: translateY(10px) scale(0.985); }
+.anim-active {
+  opacity: 1 !important;
+  transform: scale(1.02);
+  box-shadow: 0 0 0 6px #ffd60a, 0 18px 40px rgba(6,36,66,0.28) !important;
+  position: relative; z-index: 5;
+}
+tr.anim-active th, tr.anim-active td {
+  background: #fef9c3 !important;
+  color: #062442 !important;
+  border-top: 4px solid #d90429;
+  border-bottom: 4px solid #d90429;
+}
+tr.anim-dim th, tr.anim-dim td { opacity: 0.28; }
+
 /* OUTRO */
 .outro-box { text-align: center; display: flex; flex-direction: column; align-items: center; }
 .outro-title { font-size: 66px; font-weight: 900; color: #ffffff; margin-bottom: 22px; }
@@ -557,7 +573,17 @@ def render_slide_html(
     article_image_url: str = "",
     reveal_pct: int = 100,
     cta_active: bool = False,
+    active_step: int = -1,
 ) -> str:
+    def _row_cls(i: int) -> str:
+        if active_step < 0:
+            return ""
+        if i == active_step:
+            return "anim-active"
+        if i > active_step:
+            return "anim-dim"
+        return ""
+
     t = slide["type"]
     dark = t in ("intro", "disclaimer", "hero", "outro")
     theme = pick_theme(theme_seed)
@@ -647,8 +673,8 @@ def render_slide_html(
         )
     elif t == "overview":
         rows_html = "".join(
-            f'<tr><th>{_esc(c["label"])}</th><td>{_esc(c["value"])}</td></tr>'
-            for c in slide["cards"]
+            f'<tr class="{_row_cls(i)}"><th>{_esc(c["label"])}</th><td>{_esc(c["value"])}</td></tr>'
+            for i, c in enumerate(slide["cards"])
         )
         body = (
             f'<div class="section-header">'
@@ -659,15 +685,15 @@ def render_slide_html(
         )
     elif t == "dates_age":
         tl_html = "".join(
-            f'<div class="timeline-item {"urgent" if it.get("urgent") else ""}">'
+            f'<div class="timeline-item {"urgent" if it.get("urgent") else ""} {_row_cls(0 if i < 2 else 1)}">'
             f'<div class="lbl">{_esc(it["label"])}</div>'
             f'<div class="val">{_esc(it["value"])}</div></div>'
-            for it in slide["timeline"]
+            for i, it in enumerate(slide["timeline"])
         )
         hl_html = "".join(
-            f'<div class="hl-item"><div class="lbl">{_esc(h["label"])}</div>'
+            f'<div class="hl-item {_row_cls(2 if i < 2 else 3)}"><div class="lbl">{_esc(h["label"])}</div>'
             f'<div class="val">{_esc(h["value"])}</div></div>'
-            for h in slide["highlights"]
+            for i, h in enumerate(slide["highlights"])
         )
         body = (
             f'<div class="section-header">'
@@ -679,9 +705,9 @@ def render_slide_html(
         )
     elif t == "documents":
         docs_html = "".join(
-            f'<div class="doc-card"><div class="doc-check">✓</div>'
+            f'<div class="doc-card {_row_cls(i)}"><div class="doc-check">✓</div>'
             f'<div class="doc-text">{_esc(d)}</div></div>'
-            for d in slide["docs"]
+            for i, d in enumerate(slide["docs"])
         )
         tip_html = (
             f'<div class="tip-box">💡 ಪ್ರಮುಖ ಸಲಹೆ: {_esc(slide["tip"])}</div>'
@@ -698,7 +724,7 @@ def render_slide_html(
         )
     elif t == "apply":
         steps_html = "".join(
-            f'<div class="step-row"><div class="step-idx">{i + 1}</div>'
+            f'<div class="step-row {_row_cls(i)}"><div class="step-idx">{i + 1}</div>'
             f'<div class="step-text">{_esc(s)}</div></div>'
             for i, s in enumerate(slide["steps"])
         )
