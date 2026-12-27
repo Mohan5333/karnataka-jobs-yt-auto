@@ -14,7 +14,7 @@
 1. GitHub ನಲ್ಲಿ ಹೊಸ **Public** repository ರಚಿಸಿ (Public ಆದರೆ GitHub Actions ನಿಮಿಷಗಳು **unlimited free** + ಪ್ರತಿ ಗಂಟೆಯ cron ನಿಖರವಾಗಿ ರನ್ ಆಗುತ್ತೆ).
 2. ಈ ಫೋಲ್ಡರ್‌ನ ಎಲ್ಲಾ ಫೈಲ್‌ಗಳನ್ನು ಆ repository ಗೆ push/upload ಮಾಡಿ (`client_secret.json` ಅಪ್ಲೋಡ್ **ಮಾಡಬೇಡಿ** — `.gitignore` ಅದನ್ನು ತಡೆಯುತ್ತೆ).
 
-### ಹಂತ 2: YouTube Data API v3 Credential ಪಡೆಯಿರಿ (ಉಚಿತ — ದಿನಕ್ಕೆ 100 uploads)
+### ಹಂತ 2: YouTube Data API v3 Credential ಪಡೆಯಿರಿ (ಉಚಿತ — ಡೀಫಾಲ್ಟ್ ದಿನಕ್ಕೆ ~6 uploads; ಉಚಿತ ಕೋಟಾ ಹೆಚ್ಚಳಕ್ಕೆ ಅರ್ಜಿ ಸಲ್ಲಿಸಬಹುದು)
 1. [Google Cloud Console](https://console.cloud.google.com/) ನಲ್ಲಿ ಹೊಸ ಪ್ರಾಜೆಕ್ಟ್ ರಚಿಸಿ.
 2. **APIs & Services → Library** → **YouTube Data API v3** → **Enable**.
 3. **OAuth Consent Screen** → External → ನಿಮ್ಮ Gmail ಅನ್ನು **Test users** ನಲ್ಲಿ ಸೇರಿಸಿ.

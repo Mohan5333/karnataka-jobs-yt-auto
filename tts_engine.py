@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import hashlib
 import re
 import wave
 from pathlib import Path
@@ -48,53 +49,85 @@ def _write_pcm_as_wav(pcm_bytes: bytes, out_path: Path, sample_rate: int = 24000
         wf.writeframes(pcm_bytes)
 
 
-def _synthesize_gemini(text: str, out_base: Path) -> Path:
+def pick_gemini_voice(voice_seed: str = "") -> str:
+    voices = getattr(config, "GEMINI_TTS_VOICES", None) or [config.GEMINI_TTS_VOICE]
+    if not voice_seed or len(voices) == 1:
+        return voices[0]
+    idx = int(hashlib.sha1(voice_seed.encode("utf-8")).hexdigest(), 16) % len(voices)
+    return voices[idx]
+
+
+def _synthesize_gemini(text: str, out_base: Path, voice_seed: str = "") -> Path:
     if not config.GEMINI_API_KEY:
         raise RuntimeError("GEMINI_API_KEY is not set.")
 
-    url = (
-        f"https://generativelanguage.googleapis.com/v1beta/models/"
-        f"{config.GEMINI_TTS_MODEL}:generateContent"
-    )
-    payload = {
-        "contents": [
-            {
-                "role": "user",
-                "parts": [
-                    {
-                        "text": (
-                            "Read the following Kannada job news announcement clearly, "
-                            "warmly, and naturally like a professional human news anchor:\n\n"
-                            f"{text}"
-                        )
-                    }
-                ],
-            }
-        ],
-        "generationConfig": {
-            "responseModalities": ["AUDIO"],
-            "speechConfig": {
-                "voiceConfig": {
-                    "prebuiltVoiceConfig": {
-                        "voiceName": config.GEMINI_TTS_VOICE,
-                    }
-                }
-            },
-        },
-    }
+    preferred_voice = pick_gemini_voice(voice_seed)
+    voices_to_try = [preferred_voice]
+    fb_voice = getattr(config, "GEMINI_TTS_FALLBACK_VOICE", "Orus")
+    if fb_voice and fb_voice not in voices_to_try:
+        voices_to_try.append(fb_voice)
+
+    models_to_try = [config.GEMINI_TTS_MODEL]
+    fb_model = getattr(config, "GEMINI_TTS_FALLBACK_MODEL", "")
+    if fb_model and fb_model not in models_to_try:
+        models_to_try.append(fb_model)
+
     headers = {
         "x-goog-api-key": config.GEMINI_API_KEY,
         "Content-Type": "application/json",
     }
-    resp = requests.post(url, json=payload, headers=headers, timeout=90)
-    if resp.status_code != 200:
-        raise RuntimeError(f"Gemini TTS error {resp.status_code}: {resp.text[:300]}")
 
-    data = resp.json()
+    last_err = ""
+    data = None
+    for voice_name in voices_to_try:
+        payload = {
+            "contents": [
+                {
+                    "role": "user",
+                    "parts": [
+                        {
+                            "text": (
+                                "Read the following Kannada job news announcement clearly, "
+                                "warmly, and naturally like a professional human Kannada news anchor. "
+                                "Pronounce every Kannada word and spelled-out acronym smoothly and accurately:\n\n"
+                                f"{text}"
+                            )
+                        }
+                    ],
+                }
+            ],
+            "generationConfig": {
+                "responseModalities": ["AUDIO"],
+                "speechConfig": {
+                    "voiceConfig": {
+                        "prebuiltVoiceConfig": {
+                            "voiceName": voice_name,
+                        }
+                    }
+                },
+            },
+        }
+        for model_name in models_to_try:
+            url = f"https://generativelanguage.googleapis.com/v1beta/models/{model_name}:generateContent"
+            resp = requests.post(url, json=payload, headers=headers, timeout=90)
+            if resp.status_code == 200:
+                data = resp.json()
+                print(f"[tts:gemini] Used model={model_name}, voice={voice_name}")
+                break
+            last_err = f"{model_name}/{voice_name} -> {resp.status_code}: {resp.text[:220]}"
+            print(f"[tts:gemini] Attempt failed ({last_err})")
+        if data is not None:
+            break
+
+    if data is None:
+        print(f"[tts:gemini] All Gemini TTS models failed; falling back to edge-tts. ({last_err})")
+        return _synthesize_edge(text, out_base)
+
     parts = data.get("candidates", [{}])[0].get("content", {}).get("parts", [])
     inline = next((p["inlineData"] for p in parts if "inlineData" in p), None)
     if not inline:
-        raise RuntimeError(f"Gemini TTS returned no audio data: {str(data)[:300]}")
+        print("[tts:gemini] Empty audio payload; falling back to edge-tts.")
+        return _synthesize_edge(text, out_base)
 
     mime = inline.get("mimeType", "audio/l16; rate=24000; channels=1")
     raw_audio = base64.b64decode(inline["data"])
@@ -191,11 +224,11 @@ def _synthesize_edge(text: str, out_base: Path) -> Path:
     return out_path
 
 
-def synthesize_speech(text: str, out_base: Path) -> Path:
+def synthesize_speech(text: str, out_base: Path, voice_seed: str = "") -> Path:
     """Synthesize Kannada speech with the active TTS provider and return the saved audio path."""
     provider = resolve_provider()
     if provider == "gemini":
-        return _synthesize_gemini(text, out_base)
+        return _synthesize_gemini(text, out_base, voice_seed=voice_seed)
     if provider == "elevenlabs":
         return _synthesize_elevenlabs(text, out_base)
     if provider == "sarvam":

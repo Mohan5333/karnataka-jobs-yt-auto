@@ -110,31 +110,37 @@ def generate_bell_ding(path: Path) -> Path:
     return _write_wav(path, samples, volume=0.52)
 
 
-def generate_ambient_bed(path: Path, duration_sec: float = 12.0) -> Path:
-    """Loopable gentle soft-news harmonic bed (~12s, zero vocals, zero copyright)."""
+def generate_ambient_bed(path: Path, duration_sec: float = 16.0) -> Path:
+    """Upgraded modern corporate-news harmonic pulse bed (16s loop, 100% original & copyright-free)."""
     n = int(SAMPLE_RATE * duration_sec)
     samples = [0.0] * n
     chords = [
-        (0.0, (130.81, 196.00, 261.63, 329.63)),   # Cmaj
-        (3.0, (110.00, 164.81, 220.00, 261.63)),   # Am
-        (6.0, (174.61, 220.00, 261.63, 349.23)),   # Fmaj
-        (9.0, (146.83, 196.00, 246.94, 293.66)),   # G
+        (0.0, (130.81, 196.00, 261.63, 329.63), 523.25),  # Cmaj
+        (4.0, (110.00, 164.81, 220.00, 261.63), 440.00),  # Am
+        (8.0, (174.61, 220.00, 261.63, 349.23), 523.25),  # Fmaj
+        (12.0, (146.83, 196.00, 246.94, 293.66), 587.33), # G
     ]
-    seg_len = int(3.0 * SAMPLE_RATE)
-    for start_t, freqs in chords:
+    seg_len = int(4.0 * SAMPLE_RATE)
+    beat_len = SAMPLE_RATE // 2  # 120 BPM clean news pulse
+    for start_t, freqs, arp_freq in chords:
         s0 = int(start_t * SAMPLE_RATE)
         for i in range(seg_len):
             idx = s0 + i
             if idx >= n:
                 break
             p = i / seg_len
-            env = math.sin(math.pi * p) ** 0.75
+            pad_env = math.sin(math.pi * p) ** 0.6
             t = idx / SAMPLE_RATE
-            val = sum(math.sin(2 * math.pi * f * t) for f in freqs) / len(freqs)
-            # Subtle rhythmic pulse for modern news feel
-            pulse = 0.85 + 0.15 * math.sin(2 * math.pi * 2.0 * t)
-            samples[idx] = val * env * pulse
-    return _write_wav(path, samples, volume=0.22)
+            pad = sum(math.sin(2 * math.pi * f * t) for f in freqs) / len(freqs)
+            # Soft warm bass
+            bass = 0.28 * math.sin(2 * math.pi * (freqs[0] * 0.5) * t)
+            # Subtle 120-BPM documentary marimba/pluck pulse
+            bt = (i % beat_len) / SAMPLE_RATE
+            pluck_env = math.exp(-bt * 12.0) * min(1.0, bt / 0.008)
+            pluck_pitch = arp_freq * (1.0 if ((i // beat_len) % 2 == 0) else 0.75)
+            pluck = 0.16 * pluck_env * math.sin(2 * math.pi * pluck_pitch * t)
+            samples[idx] = pad * pad_env * 0.72 + bass * pad_env + pluck
+    return _write_wav(path, samples, volume=0.30)
 
 
 def ensure_sfx_pack(sfx_dir: Path) -> dict[str, Path]:

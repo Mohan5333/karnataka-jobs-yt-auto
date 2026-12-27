@@ -9,11 +9,37 @@ Rendered via headless Chromium (Playwright) for flawless Kannada HarfBuzz shapin
 from __future__ import annotations
 
 import base64
+import hashlib
 import html
 from pathlib import Path
 from typing import Dict
 
 import config
+
+# 4 rotating broadcast color themes so every video feels fresh & visually varied
+THEMES = [
+    {"nav": "#0b4373", "dark1": "#135a96", "dark2": "#062442", "accent": "#ffd60a", "cta": "#d90429"},  # Royal Blue
+    {"nav": "#065f46", "dark1": "#047857", "dark2": "#022c22", "accent": "#fbbf24", "cta": "#dc2626"},  # Emerald Teal
+    {"nav": "#312e81", "dark1": "#4338ca", "dark2": "#1e1b4b", "accent": "#facc15", "cta": "#e11d48"},  # Indigo Gold
+    {"nav": "#1e293b", "dark1": "#334155", "dark2": "#0f172a", "accent": "#f59e0b", "cta": "#e11d48"},  # Slate Amber
+]
+
+
+def pick_theme(seed: str = "") -> Dict[str, str]:
+    if not seed:
+        return THEMES[0]
+    idx = int(hashlib.sha1(seed.encode("utf-8")).hexdigest(), 16) % len(THEMES)
+    return THEMES[idx]
+
+
+def _apply_theme(css: str, theme: Dict[str, str]) -> str:
+    return (
+        css.replace("#0b4373", theme["nav"])
+        .replace("#135a96", theme["dark1"])
+        .replace("#062442", theme["dark2"])
+        .replace("#ffd60a", theme["accent"])
+        .replace("#d90429", theme["cta"])
+    )
 
 _LOGO_CACHE: str | None = None
 
@@ -385,14 +411,20 @@ def _shell(
     total_slides: int,
     deadline_text: str,
     dark: bool = False,
+    theme: Dict[str, str] | None = None,
 ) -> str:
     pct = int(((slide_index + 1) / max(total_slides, 1)) * 100)
     cls = "dark" if dark else ""
+    themed_css = _apply_theme(BASE_CSS, theme or THEMES[0])
+    # Keep top-right yellow chip clean (never clip mid-word)
+    chip_text = (deadline_text or "2026").strip()
+    if "ಶೀಘ್ರದಲ್ಲೇ" in chip_text or "ಲಭ್ಯ" in chip_text or len(chip_text) > 26:
+        chip_text = "ವಿವರಗಳಿಗೆ ಡಿಸ್ಕ್ರಿಪ್ಶನ್ ನೋಡಿ"
     return f"""<!DOCTYPE html>
 <html lang="kn">
 <head>
 <meta charset="UTF-8">
-<style>{BASE_CSS}</style>
+<style>{themed_css}</style>
 </head>
 <body class="{cls}">
   <div class="bg-pattern"></div>
@@ -405,7 +437,7 @@ def _shell(
       </div>
     </div>
     <div class="top-right">
-      <div class="deadline-chip">📅 {_esc(deadline_text[:28])}</div>
+      <div class="deadline-chip">📅 {_esc(chip_text)}</div>
       <div class="alert-pill">JOB ALERT 2026</div>
     </div>
   </header>
@@ -416,7 +448,7 @@ def _shell(
       <span class="mini-btn mini-like">👍 LIKE</span>
       <span class="mini-btn mini-sub">▶ SUBSCRIBE</span>
       <span class="mini-btn mini-bell">🔔</span>
-      <div class="site-badge">🌐 {_esc(config.SITE_DISPLAY)}</div>
+      <div class="site-badge">🔗 ಲಿಂಕ್ ಡಿಸ್ಕ್ರಿಪ್ಶನ್‌ನಲ್ಲಿ</div>
     </div>
   </footer>
   <div class="progress-track"><div class="progress-fill" style="width:{pct}%"></div></div>
@@ -424,9 +456,17 @@ def _shell(
 </html>"""
 
 
-def render_slide_html(slide: Dict, slide_index: int, total_slides: int, deadline_text: str = "") -> str:
+def render_slide_html(
+    slide: Dict,
+    slide_index: int,
+    total_slides: int,
+    deadline_text: str = "",
+    theme_seed: str = "",
+) -> str:
     t = slide["type"]
     dark = t in ("intro", "hero", "outro")
+    theme = pick_theme(theme_seed)
+    themed_css = _apply_theme(BASE_CSS, theme)
 
     if t == "intro":
         logo_el = _logo_html("intro-logo-img", "logo-mark")
@@ -434,7 +474,7 @@ def render_slide_html(slide: Dict, slide_index: int, total_slides: int, deadline
 <html lang="kn">
 <head>
 <meta charset="UTF-8">
-<style>{BASE_CSS}</style>
+<style>{themed_css}</style>
 </head>
 <body class="dark">
   <div class="bg-pattern"></div>
@@ -515,7 +555,7 @@ def render_slide_html(slide: Dict, slide_index: int, total_slides: int, deadline
             f'<div class="apply-grid">'
             f'<div class="steps-wrap">{steps_html}</div>'
             f'<div class="mockup">'
-            f'<div class="mockup-bar"><span class="dot"></span><span>{_esc(config.SITE_DISPLAY)}</span></div>'
+            f'<div class="mockup-bar"><span class="dot"></span><span>ಅಧಿಕೃತ ಲಿಂಕ್‌ಗಳು</span></div>'
             f'<div class="mockup-body">'
             f'<div class="mock-title">ಅಧಿಕೃತ ಲಿಂಕ್‌ಗಳು ಡಿಸ್ಕ್ರಿಪ್ಶನ್‌ನಲ್ಲಿ</div>'
             f'<div class="red-box-cta">'
@@ -544,7 +584,15 @@ def render_slide_html(slide: Dict, slide_index: int, total_slides: int, deadline
             f'</div>'
         )
 
-    return _shell(body, slide.get("caption", ""), slide_index, total_slides, deadline_text or "2026", dark=dark)
+    return _shell(
+        body,
+        slide.get("caption", ""),
+        slide_index,
+        total_slides,
+        deadline_text or "2026",
+        dark=dark,
+        theme=theme,
+    )
 
 
 def render_thumbnail_html(org: str, vacancies: str, qualification: str, last_date: str) -> str:
@@ -636,7 +684,7 @@ body {{
   </div>
   <div class="bottom-strip" style="gap:20px;align-items:center;">
     {_logo_html("logo-img", "logo-mark")}
-    <div class="site-pill">🌐 {_esc(config.SITE_DISPLAY)}</div>
+    <div class="site-pill">📲 ಲಿಂಕ್ ಡಿಸ್ಕ್ರಿಪ್ಶನ್‌ನಲ್ಲಿ</div>
   </div>
 </body>
 </html>"""

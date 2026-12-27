@@ -50,7 +50,13 @@ def _render_images_with_playwright(
         total = len(slides)
         deadline_label = f"ಕೊನೆಯ ದಿನ: {article.last_date}" if article.last_date else "JOB ALERT 2026"
         for idx, slide in enumerate(slides):
-            html_str = render_slide_html(slide, idx, total, deadline_text=deadline_label)
+            html_str = render_slide_html(
+                slide,
+                idx,
+                total,
+                deadline_text=deadline_label,
+                theme_seed=article.slug,
+            )
             page.set_content(html_str, wait_until="networkidle")
             page.wait_for_timeout(300)
             png_path = work_dir / f"slide_{idx:02d}.png"
@@ -126,6 +132,30 @@ def _encode_intro_clip(image_path: Path, chime_path: Path, clip_path: Path) -> N
     )
 
 
+def _ken_burns_expr(slide_index: int, total_frames: int) -> str:
+    """Alternate documentary-style camera movements across slides (zoom in, zoom out, pan)."""
+    mode = slide_index % 4
+    if mode == 0:
+        return (
+            f"zoompan=z='1+0.06*(on/{total_frames})':"
+            f"x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':"
+        )
+    if mode == 1:
+        return (
+            f"zoompan=z='1.06-0.06*(on/{total_frames})':"
+            f"x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':"
+        )
+    if mode == 2:
+        return (
+            f"zoompan=z='1.06':"
+            f"x='(iw-iw/zoom)*(on/{total_frames})':y='ih/2-(ih/zoom/2)':"
+        )
+    return (
+        f"zoompan=z='1.06':"
+        f"x='(iw-iw/zoom)*(1-on/{total_frames})':y='ih/2-(ih/zoom/2)':"
+    )
+
+
 def _encode_slide_clip(
     image_path: Path,
     audio_path: Path,
@@ -133,28 +163,29 @@ def _encode_slide_clip(
     sfx_path: Path,
     bgm_path: Path,
     is_outro: bool = False,
-) -> None:
-    duration = _probe_duration(audio_path) + 0.50
+    slide_index: int = 0,
+) -> float:
+    duration = _probe_duration(audio_path) + 0.55
     total_frames = max(int(round(duration * config.FPS)), 60)
-    fade_out_start = max(duration - 0.35, 0.2)
+    fade_out_start = max(duration - 0.32, 0.2)
 
-    # Smooth Ken Burns slow zoom (1.00 -> 1.05) + clean fade in/out transitions
+    # Documentary-style alternating camera motion + crisp fade in/out
+    kb = _ken_burns_expr(slide_index, total_frames)
     vf = (
-        f"scale=2048:1152,"
-        f"zoompan=z='1+0.05*(on/{total_frames})':"
-        f"x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':"
+        f"scale=2112:1188,"
+        f"{kb}"
         f"d={total_frames}:s={config.VIDEO_WIDTH}x{config.VIDEO_HEIGHT}:fps={config.FPS},"
         f"format=yuv420p,"
-        f"fade=t=in:st=0:d=0.32,"
-        f"fade=t=out:st={fade_out_start:.2f}:d=0.32"
+        f"fade=t=in:st=0:d=0.28,"
+        f"fade=t=out:st={fade_out_start:.2f}:d=0.28"
     )
-    sfx_vol = "0.55" if is_outro else "0.35"
+    sfx_vol = "0.55" if is_outro else "0.38"
     sfx_delay = "350|350" if is_outro else "0|0"
     filter_complex = (
         f"[0:v]{vf}[vout];"
-        f"[1:a]aresample=48000,aformat=channel_layouts=stereo,apad=pad_dur=0.60,atrim=0:{duration:.2f},volume=1.0[vo];"
+        f"[1:a]aresample=48000,aformat=channel_layouts=stereo,apad=pad_dur=0.65,atrim=0:{duration:.2f},volume=1.0[vo];"
         f"[2:a]aresample=48000,aformat=channel_layouts=stereo,adelay={sfx_delay},volume={sfx_vol}[fx];"
-        f"[3:a]aresample=48000,aformat=channel_layouts=stereo,volume=0.07[bed];"
+        f"[3:a]aresample=48000,aformat=channel_layouts=stereo,volume=0.065[bed];"
         f"[vo][fx][bed]amix=inputs=3:duration=first:dropout_transition=0:normalize=0,atrim=0:{duration:.2f}[aout]"
     )
     subprocess.run(
@@ -201,6 +232,72 @@ def _encode_slide_clip(
         ],
         check=True,
     )
+    return duration
+
+
+def _concat_with_xfade(clip_paths: List[Path], video_path: Path, trans_dur: float = 0.45) -> None:
+    """Join clips with rotating PPT / documentary-style FFmpeg xfade transitions."""
+    if len(clip_paths) <= 1:
+        subprocess.run(["ffmpeg", "-y", "-i", str(clip_paths[0]), "-c", "copy", str(video_path)], check=True)
+        return
+
+    transitions = ["wipeleft", "smoothleft", "circleopen", "slideleft", "dissolve"]
+    durations = [_probe_duration(p) for p in clip_paths]
+
+    cmd = ["ffmpeg", "-y"]
+    for p in clip_paths:
+        cmd += ["-i", str(p)]
+
+    v_parts = []
+    a_parts = []
+    last_v = "0:v"
+    last_a = "0:a"
+    offset = 0.0
+    for idx in range(1, len(clip_paths)):
+        offset += durations[idx - 1] - trans_dur
+        if offset < 0.2:
+            offset = max(0.2, durations[idx - 1] * 0.5)
+        trans = transitions[(idx - 1) % len(transitions)]
+        out_v = f"v{idx}"
+        out_a = f"a{idx}"
+        v_parts.append(
+            f"[{last_v}][{idx}:v]xfade=transition={trans}:duration={trans_dur:.2f}:offset={offset:.2f}[{out_v}]"
+        )
+        a_parts.append(
+            f"[{last_a}][{idx}:a]acrossfade=d={trans_dur:.2f}[{out_a}]"
+        )
+        last_v = out_v
+        last_a = out_a
+
+    filter_complex = ";".join(v_parts + a_parts)
+    cmd += [
+        "-filter_complex",
+        filter_complex,
+        "-map",
+        f"[{last_v}]",
+        "-map",
+        f"[{last_a}]",
+        "-c:v",
+        "libx264",
+        "-preset",
+        "veryfast",
+        "-crf",
+        "23",
+        "-pix_fmt",
+        "yuv420p",
+        "-c:a",
+        "aac",
+        "-b:a",
+        "160k",
+        "-ar",
+        "48000",
+        "-ac",
+        "2",
+        "-movflags",
+        "+faststart",
+        str(video_path),
+    ]
+    subprocess.run(cmd, check=True)
 
 
 def build_video(article: JobArticle, slides: List[Dict], metadata: Dict, out_dir: Path) -> Dict[str, Path]:
@@ -213,7 +310,7 @@ def build_video(article: JobArticle, slides: List[Dict], metadata: Dict, out_dir
     custom_bgm = Path("assets/brand_bgm.mp3")
     bgm_path = custom_bgm if custom_bgm.exists() else sfx["bgm"]
 
-    print(f"[video] Rendering {len(slides)} slides + logo + thumbnail for: {article.slug} (TTS={provider})")
+    print(f"[video] Rendering {len(slides)} slides + logo + theme + thumbnail for: {article.slug} (TTS={provider})")
     slide_paths, thumb_path = _render_images_with_playwright(slides, article, out_dir)
 
     clip_paths: List[Path] = []
@@ -225,37 +322,23 @@ def build_video(article: JobArticle, slides: List[Dict], metadata: Dict, out_dir
         else:
             audio_base = out_dir / f"audio_{idx:02d}"
             print(f"[tts:{provider}] Generating Kannada voiceover for slide {idx + 1}/{len(slides)}...")
-            audio_path = synthesize_speech(slide["narration"], audio_base)
+            audio_path = synthesize_speech(slide["narration"], audio_base, voice_seed=article.slug)
             is_outro = slide["type"] == "outro"
             slide_sfx = sfx["bell"] if is_outro else (sfx["whoosh"] if idx % 2 == 1 else sfx["pop"])
-            _encode_slide_clip(png_path, audio_path, clip_path, slide_sfx, bgm_path, is_outro=is_outro)
+            _encode_slide_clip(
+                png_path,
+                audio_path,
+                clip_path,
+                slide_sfx,
+                bgm_path,
+                is_outro=is_outro,
+                slide_index=idx,
+            )
         clip_paths.append(clip_path)
 
-    concat_list = out_dir / "concat.txt"
-    concat_list.write_text(
-        "\n".join(f"file '{p.name}'" for p in clip_paths) + "\n",
-        encoding="utf-8",
-    )
-
     video_path = out_dir / "video.mp4"
-    subprocess.run(
-        [
-            "ffmpeg",
-            "-y",
-            "-f",
-            "concat",
-            "-safe",
-            "0",
-            "-i",
-            str(concat_list),
-            "-c",
-            "copy",
-            "-movflags",
-            "+faststart",
-            str(video_path),
-        ],
-        check=True,
-    )
+    print(f"[video] Applying cinematic PPT xfade transitions across {len(clip_paths)} clips...")
+    _concat_with_xfade(clip_paths, video_path, trans_dur=0.45)
 
     meta_path = out_dir / "metadata.json"
     meta_path.write_text(
