@@ -69,9 +69,13 @@ def _detect_post_kind_kn(article: JobArticle) -> str:
 
 def _smart_org(article: JobArticle) -> str:
     t = (article.title or "").strip()
-    m = re.match(r"^(RRB|KPSC|KEA|UPSC|SSC|IBPS|SBI|RBI|BEL|LIC\s*HFL|NABARD|CRPF|UIIC|KSET|KCET|JKSSB|OSSC)\b", t, re.I)
+    m = re.match(
+        r"^(RRB|KPSC|KEA|UPSC|SSC|IBPS|SBI|RBI|BEL|LIC\s*HFL|NABARD|CRPF|UIIC|KSET|KCET|JKSSB|OSSC|Telangana\s+KGBV|Assam|Indian\s+Navy|Army\s+SSC|UPESSC)\b",
+        t,
+        re.I,
+    )
     if m:
-        return m.group(1).upper()
+        return re.sub(r"\s+", " ", m.group(1)).strip()
     return _short(article.organization or "Karnataka Govt", 32)
 
 

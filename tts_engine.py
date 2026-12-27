@@ -16,6 +16,7 @@ import asyncio
 import base64
 import hashlib
 import re
+import time
 import wave
 from pathlib import Path
 
@@ -80,20 +81,13 @@ def _synthesize_gemini(text: str, out_base: Path, voice_seed: str = "") -> Path:
     last_err = ""
     data = None
     for voice_name in voices_to_try:
+        # IMPORTANT: gemini-3.8-flash-tts reads contents.parts[].text VERBATIM!
+        # Pass ONLY the pure Kannada narration (no English style instructions!)
         payload = {
             "contents": [
                 {
                     "role": "user",
-                    "parts": [
-                        {
-                            "text": (
-                                "Read the following Kannada job news announcement clearly, "
-                                "warmly, and naturally like a professional human Kannada news anchor. "
-                                "Pronounce every Kannada word and spelled-out acronym smoothly and accurately:\n\n"
-                                f"{text}"
-                            )
-                        }
-                    ],
+                    "parts": [{"text": text}],
                 }
             ],
             "generationConfig": {
@@ -109,13 +103,20 @@ def _synthesize_gemini(text: str, out_base: Path, voice_seed: str = "") -> Path:
         }
         for model_name in models_to_try:
             url = f"https://generativelanguage.googleapis.com/v1beta/models/{model_name}:generateContent"
-            resp = requests.post(url, json=payload, headers=headers, timeout=90)
-            if resp.status_code == 200:
-                data = resp.json()
-                print(f"[tts:gemini] Used model={model_name}, voice={voice_name}")
+            for attempt in range(2):
+                resp = requests.post(url, json=payload, headers=headers, timeout=90)
+                if resp.status_code == 200:
+                    data = resp.json()
+                    print(f"[tts:gemini] Used model={model_name}, voice={voice_name}")
+                    break
+                last_err = f"{model_name}/{voice_name} -> {resp.status_code}: {resp.text[:220]}"
+                print(f"[tts:gemini] Attempt {attempt + 1} failed ({last_err})")
+                if resp.status_code == 429 and attempt == 0:
+                    time.sleep(8)
+                    continue
                 break
-            last_err = f"{model_name}/{voice_name} -> {resp.status_code}: {resp.text[:220]}"
-            print(f"[tts:gemini] Attempt failed ({last_err})")
+            if data is not None:
+                break
         if data is not None:
             break
 
