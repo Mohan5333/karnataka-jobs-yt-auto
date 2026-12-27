@@ -1,0 +1,100 @@
+name: Hourly Karnataka Jobs to YouTube
+
+on:
+  schedule:
+    # Runs every 1 hour (UTC; covers every hour 24/7 even when laptop is OFF)
+    - cron: "0 * * * *"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Test run without uploading to YouTube (saves video & thumbnail artifact)"
+        type: boolean
+        default: true
+      max_videos:
+        description: "Maximum videos to process in this run"
+        type: string
+        default: "1"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: karnataka-jobs-yt-auto
+  cancel-in-progress: false
+
+jobs:
+  build-and-upload:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+
+      - name: Install FFmpeg and Kannada fonts (in cloud runner only)
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg fonts-noto-core fonts-noto-color-emoji
+          fc-cache -f
+
+      - name: Install Python dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Install Playwright Chromium (in cloud runner only)
+        run: |
+          python -m playwright install chromium
+          python -m playwright install-deps chromium
+
+      - name: Run scraper -> video generator -> YouTube uploader
+        env:
+          YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
+          YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
+          YOUTUBE_REFRESH_TOKEN: ${{ secrets.YOUTUBE_REFRESH_TOKEN }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          ELEVENLABS_API_KEY: ${{ secrets.ELEVENLABS_API_KEY }}
+          ELEVENLABS_VOICE_ID: ${{ secrets.ELEVENLABS_VOICE_ID }}
+          SARVAM_API_KEY: ${{ secrets.SARVAM_API_KEY }}
+          TTS_PROVIDER: ${{ vars.TTS_PROVIDER || 'auto' }}
+          GEMINI_TTS_MODEL: ${{ vars.GEMINI_TTS_MODEL || 'gemini-3.8-flash-tts' }}
+          GEMINI_TTS_VOICE: ${{ vars.GEMINI_TTS_VOICE || 'Kore' }}
+          ELEVENLABS_MODEL: ${{ vars.ELEVENLABS_MODEL || 'eleven_v3' }}
+          SARVAM_TTS_MODEL: ${{ vars.SARVAM_TTS_MODEL || 'bulbul:v3' }}
+          SARVAM_SPEAKER: ${{ vars.SARVAM_SPEAKER || '' }}
+          CHANNEL_BRAND: ${{ vars.CHANNEL_BRAND || 'Karnataka Jobs Hub' }}
+          CHANNEL_BRAND_KN: ${{ vars.CHANNEL_BRAND_KN || 'ಕರ್ನಾಟಕ ಉದ್ಯೋಗ ಕೇಂದ್ರ' }}
+          TTS_VOICE: ${{ vars.TTS_VOICE || 'kn-IN-GaganNeural' }}
+          TTS_RATE: ${{ vars.TTS_RATE || '+0%' }}
+          YOUTUBE_PRIVACY: ${{ vars.YOUTUBE_PRIVACY || 'public' }}
+          MAX_VIDEOS_PER_RUN: ${{ github.event.inputs.max_videos || vars.MAX_VIDEOS_PER_RUN || '3' }}
+          DRY_RUN: ${{ github.event.inputs.dry_run || 'false' }}
+        run: python main.py
+
+      - name: Save preview artifacts on dry run
+        if: github.event.inputs.dry_run == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: youtube-video-preview
+          path: |
+            out/*/*.mp4
+            out/*/thumbnail.jpg
+            out/*/metadata.json
+          retention-days: 7
+
+      - name: Commit updated posted.json tracker
+        if: github.event.inputs.dry_run != 'true'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add posted.json
+          if ! git diff --cached --quiet; then
+            git commit -m "chore: mark newly uploaded job videos"
+            git push
+          fi
