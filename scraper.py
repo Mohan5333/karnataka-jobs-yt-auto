@@ -295,11 +295,13 @@ def _infer_location_from_title(title: str) -> str:
 
 
 def _fetch_pdf_text(url: str, max_chars: int = 6000) -> tuple[bool, str]:
-    """Verify if notification_link is a working PDF and extract text (handles Kannada/English PDFs)."""
+    """Verify if notification_link is a working PDF and extract text (fast 8s timeout, skip HTML portals)."""
     if not url or not url.startswith("http"):
         return False, ""
+    if not url.lower().split("?")[0].endswith(".pdf"):
+        return False, ""
     try:
-        resp = requests.get(url, headers=HEADERS, timeout=18, stream=True)
+        resp = requests.get(url, headers=HEADERS, timeout=8, stream=True)
         if resp.status_code != 200:
             return False, ""
         ctype = (resp.headers.get("Content-Type") or "").lower()

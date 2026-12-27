@@ -16,7 +16,7 @@ import config
 from scraper import JobArticle
 from sfx_engine import ensure_sfx_pack
 from templates.slide_theme import render_slide_html, render_thumbnail_html
-from tts_engine import resolve_provider, synthesize_speech
+from tts_engine import resolve_provider, synthesize_speech, _synthesize_gemini
 
 
 def _probe_duration(media_path: Path) -> float:
@@ -525,6 +525,7 @@ def build_video(
 
     clip_paths: List[Path] = []
     tts_calls = 0
+    active_provider = provider
     for idx, (slide, frames) in enumerate(zip(slides, slide_frame_lists)):
         clip_path = out_dir / f"clip_{idx:02d}.mp4"
         st = slide["type"]
@@ -532,12 +533,14 @@ def build_video(
             print(f"[sfx] Encoding branded 4.2s intro clip ({idx + 1}/{len(slides)})...")
             _encode_intro_clip(frames[0], sfx["intro"], bgm_path, clip_path)
         else:
-            if provider == "gemini" and tts_calls > 0:
-                # 6.5s pacing avoids free-tier HTTP 429 so one single voice narrates the whole video!
-                time.sleep(6.5)
+            if active_provider == "gemini" and tts_calls > 0:
+                # Polite 16s RPM spacing keeps free-tier Gemini TTS under RPM limits (no robotic fallback!)
+                time.sleep(16.0)
             audio_base = out_dir / f"audio_{idx:02d}"
-            print(f"[tts:{provider}] Generating Kannada voiceover for slide {idx + 1}/{len(slides)} ({st})...")
-            audio_path = synthesize_speech(slide["narration"], audio_base, voice_seed=article.slug)
+            print(f"[tts:{active_provider}] Generating Kannada voiceover for slide {idx + 1}/{len(slides)} ({st})...")
+            audio_path = synthesize_speech(
+                slide["narration"], audio_base, voice_seed=article.slug, force_provider=active_provider
+            )
             tts_calls += 1
             is_outro = st == "outro"
             is_disc = st == "disclaimer"
