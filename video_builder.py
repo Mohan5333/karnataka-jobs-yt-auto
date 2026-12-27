@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import json
 import subprocess
+import time
 from pathlib import Path
 from typing import Dict, List
 
@@ -39,6 +40,7 @@ def _render_images_with_playwright(
     slides: List[Dict],
     article: JobArticle,
     work_dir: Path,
+    thumb_kn: Dict | None = None,
 ) -> tuple[List[Path], Path, List[Path], Path | None]:
     slide_paths: List[Path] = []
     disc_frames: List[Path] = []
@@ -50,7 +52,7 @@ def _render_images_with_playwright(
         # 16:9 Slides (1920x1080)
         page = browser.new_page(viewport={"width": config.VIDEO_WIDTH, "height": config.VIDEO_HEIGHT})
         total = len(slides)
-        deadline_label = f"ಕೊನೆಯ ದಿನ: {article.last_date}" if article.last_date else "JOB ALERT 2026"
+        deadline_label = f"ಕೊನೆಯ ದಿನ: {article.last_date}" if article.last_date else "ಉದ್ಯೋಗ ಮಾಹಿತಿ 2026"
         for idx, slide in enumerate(slides):
             if slide["type"] == "disclaimer":
                 for step_idx, pct in enumerate((30, 58, 82, 100)):
@@ -99,13 +101,14 @@ def _render_images_with_playwright(
                 page.screenshot(path=str(outro_active_path), full_page=False)
         page.close()
 
-        # YouTube Thumbnail (1280x720 JPG < 2MB)
+        # YouTube Thumbnail (1280x720 JPG < 2MB) — pure Kannada text
         tpage = browser.new_page(viewport={"width": config.THUMB_WIDTH, "height": config.THUMB_HEIGHT})
+        tk = thumb_kn or {}
         thumb_html = render_thumbnail_html(
-            org=article.organization or article.title[:28],
-            vacancies=article.vacancies,
-            qualification=article.qualification,
-            last_date=article.last_date,
+            org=tk.get("org_kn") or article.organization or article.title[:28],
+            vacancies=tk.get("vac_kn") or article.vacancies,
+            qualification=tk.get("qual_kn") or article.qualification,
+            last_date=tk.get("last_date_kn") or article.last_date,
         )
         tpage.set_content(thumb_html, wait_until="networkidle")
         tpage.wait_for_timeout(300)
@@ -400,7 +403,13 @@ def _concat_with_xfade(clip_paths: List[Path], video_path: Path, trans_dur: floa
     subprocess.run(cmd, check=True)
 
 
-def build_video(article: JobArticle, slides: List[Dict], metadata: Dict, out_dir: Path) -> Dict[str, Path]:
+def build_video(
+    article: JobArticle,
+    slides: List[Dict],
+    metadata: Dict,
+    out_dir: Path,
+    thumb_kn: Dict | None = None,
+) -> Dict[str, Path]:
     """Build complete 16:9 MP4 video + thumbnail + metadata.json for one job article."""
     out_dir.mkdir(parents=True, exist_ok=True)
     provider = resolve_provider()
@@ -411,9 +420,12 @@ def build_video(article: JobArticle, slides: List[Dict], metadata: Dict, out_dir
     bgm_path = custom_bgm if custom_bgm.exists() else sfx["bgm"]
 
     print(f"[video] Rendering {len(slides)} slides + logo + theme + thumbnail for: {article.slug} (TTS={provider})")
-    slide_paths, thumb_path, disc_frames, outro_active_path = _render_images_with_playwright(slides, article, out_dir)
+    slide_paths, thumb_path, disc_frames, outro_active_path = _render_images_with_playwright(
+        slides, article, out_dir, thumb_kn=thumb_kn
+    )
 
     clip_paths: List[Path] = []
+    tts_calls = 0
     for idx, (slide, png_path) in enumerate(zip(slides, slide_paths)):
         clip_path = out_dir / f"clip_{idx:02d}.mp4"
         if slide["type"] == "intro":
@@ -423,9 +435,13 @@ def build_video(article: JobArticle, slides: List[Dict], metadata: Dict, out_dir
             print(f"[sfx] Encoding typewriter disclaimer clip ({idx + 1}/{len(slides)})...")
             _encode_disclaimer_clip(disc_frames, sfx["pop"], bgm_path, clip_path)
         else:
+            if provider == "gemini" and tts_calls > 0:
+                # Polite pacing avoids HTTP 429 so one consistent voice (Rami/Riko) narrates all slides
+                time.sleep(2.5)
             audio_base = out_dir / f"audio_{idx:02d}"
             print(f"[tts:{provider}] Generating Kannada voiceover for slide {idx + 1}/{len(slides)}...")
             audio_path = synthesize_speech(slide["narration"], audio_base, voice_seed=article.slug)
+            tts_calls += 1
             is_outro = slide["type"] == "outro"
             slide_sfx = sfx["bell"] if is_outro else (sfx["whoosh"] if idx % 2 == 1 else sfx["pop"])
             use_img = outro_active_path if (is_outro and outro_active_path) else png_path

@@ -242,6 +242,48 @@ def _parse_tables_kv(soup: BeautifulSoup) -> Dict[str, str]:
     return kv
 
 
+def _infer_location_from_title(title: str) -> str:
+    low = (title or "").lower()
+    state_map = [
+        ("telangana", "Telangana"),
+        ("andhra pradesh", "Andhra Pradesh"),
+        ("assam", "Assam"),
+        ("odisha", "Odisha"),
+        ("tamil nadu", "Tamil Nadu"),
+        ("kerala", "Kerala"),
+        ("maharashtra", "Maharashtra"),
+        ("uttar pradesh", "Uttar Pradesh"),
+        ("jammu", "Jammu & Kashmir"),
+        ("jkssb", "Jammu & Kashmir"),
+        ("ossc", "Odisha"),
+        ("upessc", "Uttar Pradesh"),
+        ("karnataka", "Karnataka"),
+        ("bengaluru", "Karnataka"),
+        ("bangalore", "Karnataka"),
+        ("mysuru", "Karnataka"),
+        ("kpsc", "Karnataka"),
+        ("kea", "Karnataka"),
+        ("ksp", "Karnataka"),
+        ("rrb", "All India"),
+        ("ssc", "All India"),
+        ("upsc", "All India"),
+        ("ibps", "All India"),
+        ("sbi", "All India"),
+        ("rbi", "All India"),
+        ("crpf", "All India"),
+        ("indian navy", "All India"),
+        ("army", "All India"),
+        ("uiic", "All India"),
+        ("nabard", "All India"),
+        ("bel ", "All India"),
+        ("ntpc", "All India"),
+    ]
+    for key, loc in state_map:
+        if key in low:
+            return loc
+    return "Karnataka"
+
+
 def _find_kv(kv: Dict[str, str], keywords: List[str]) -> str:
     for kw in keywords:
         for k, v in kv.items():
@@ -325,7 +367,7 @@ def parse_article(url: str, fallback_category: str = "", fallback_last_date: str
     fee_res = _find_kv(kv, ["sc/st", "sc / st", "pwd", "cat-1", "reserved"])
 
     category = _find_kv(kv, ["category"]) or fallback_category or "Karnataka Jobs"
-    location = _find_kv(kv, ["location", "job location", "place"]) or "Karnataka"
+    location = _find_kv(kv, ["location", "job location", "place"]) or _infer_location_from_title(title)
 
     apply_mode = "Offline" if "offline" in full_text[:1200].lower() and "online" not in full_text[:1200].lower() else "Online"
 
@@ -385,7 +427,7 @@ def parse_article(url: str, fallback_category: str = "", fallback_last_date: str
         organization=organization,
         vacancies=vacancies or "ನೋಟಿಫಿಕೇಶನ್ ನೋಡಿ",
         qualification=qualification or "ಅಧಿಕೃತ ಅಧಿಸೂಚನೆ ನೋಡಿ",
-        salary=salary or "ನಿಯಮಗಳ ಪ್ರಕಾರ",
+        salary=salary or "ಅಧಿಸೂಚನೆಯಲ್ಲಿ ನಮೂದಿಸಿಲ್ಲ",
         age_limit=age_limit or "ನೋಟಿಫಿಕೇಶನ್ ನೋಡಿ",
         last_date=last_date or "ಶೀಘ್ರದಲ್ಲೇ / ಲಿಂಕ್ ನೋಡಿ",
         start_date=start_date or posted_date or "ಈಗ ಆರಂಭವಾಗಿದೆ",

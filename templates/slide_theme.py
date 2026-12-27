@@ -60,8 +60,8 @@ def _logo_data_uri() -> str:
 def _logo_html(cls: str = "logo-img", fallback_cls: str = "logo-mark") -> str:
     uri = _logo_data_uri()
     if uri:
-        return f'<img class="{cls}" src="{uri}" alt="Karnataka Jobs Hub Logo" />'
-    return f'<div class="{fallback_cls}">KJ</div>'
+        return f'<img class="{cls}" src="{uri}" alt="ಕರ್ನಾಟಕ ಜಾಬ್ಸ್ ಹಬ್ ಲೋಗೋ" />'
+    return f'<div class="{fallback_cls}">ಕ</div>'
 
 
 def _esc(val: str) -> str:
@@ -449,6 +449,29 @@ body.dark .slide-disclaimer {
 }
 .mock-note { font-size: 21px; font-weight: 800; color: #b42318; text-align: center; }
 
+.doc-grid {
+  display: grid; grid-template-columns: repeat(2, 1fr); gap: 22px;
+}
+.doc-card {
+  background: #ffffff; border: 3px solid #cbd5e1;
+  border-left: 10px solid #0b4373;
+  border-radius: 18px; padding: 24px 30px;
+  display: flex; align-items: center; gap: 20px;
+  box-shadow: 0 10px 24px rgba(15,23,42,0.07);
+}
+.doc-check {
+  width: 48px; height: 48px; border-radius: 12px;
+  background: #dcfce7; color: #15803d;
+  font-size: 28px; font-weight: 900;
+  display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+}
+.doc-text { font-size: 29px; font-weight: 800; color: #0f172a; line-height: 1.25; }
+.tip-box {
+  margin-top: 26px; background: #fef9c3; border: 3px solid #f59e0b;
+  border-radius: 18px; padding: 22px 32px;
+  font-size: 27px; font-weight: 800; color: #78350f;
+}
+
 /* OUTRO */
 .outro-box { text-align: center; display: flex; flex-direction: column; align-items: center; }
 .outro-title { font-size: 66px; font-weight: 900; color: #ffffff; margin-bottom: 22px; }
@@ -500,23 +523,23 @@ def _shell(
     <div class="brand">
       {_logo_html()}
       <div class="brand-text">
-        <div class="en">Karnataka <span>Jobs Hub</span></div>
+        <div class="en">ಕರ್ನಾಟಕ <span>ಜಾಬ್ಸ್ ಹಬ್</span></div>
         <div class="kn">{_esc(config.CHANNEL_BRAND_KN)}</div>
       </div>
     </div>
     <div class="top-right">
       <div class="deadline-chip">📅 {_esc(chip_text)}</div>
-      <div class="alert-pill">JOB ALERT 2026</div>
+      <div class="alert-pill">ಉದ್ಯೋಗ ಮಾಹಿತಿ 2026</div>
     </div>
   </header>
   <main class="main">{body_html}</main>
-  <div class="slide-disclaimer">⚠️ ಸೂಚನೆ: ಈ ಮಾಹಿತಿ ಕೇವಲ ಶೈಕ್ಷಣಿಕ ಉದ್ದೇಶಕ್ಕಾಗಿ. ಅರ್ಜಿ ಸಲ್ಲಿಸುವ ಮೊದಲು ಅಧಿಕೃತ ಅಧಿಸೂಚನೆ PDF ಪರಿಶೀಲಿಸಿ.</div>
+  <div class="slide-disclaimer">⚠️ ಸೂಚನೆ: ಈ ಮಾಹಿತಿ ಕೇವಲ ಶೈಕ್ಷಣಿಕ ಉದ್ದೇಶಕ್ಕಾಗಿ. ಅರ್ಜಿ ಸಲ್ಲಿಸುವ ಮೊದಲು ಅಧಿಕೃತ ಅಧಿಸೂಚನೆ ಪಿಡಿಎಫ್ ಪರಿಶೀಲಿಸಿ.</div>
   <footer class="footer">
     <div class="caption-text">{_esc(caption)}<span class="typing-caret"></span></div>
     <div class="footer-actions">
-      <span class="mini-btn mini-like">👍 LIKE</span>
-      <span class="mini-btn mini-sub">▶ SUBSCRIBE</span>
-      <span class="mini-btn mini-bell">🔔</span>
+      <span class="mini-btn mini-like">👍 ಲೈಕ್</span>
+      <span class="mini-btn mini-sub">▶ ಸಬ್‌ಸ್ಕ್ರೈಬ್</span>
+      <span class="mini-btn mini-bell">🔔 ಬೆಲ್</span>
       <div class="site-badge">🔗 ಲಿಂಕ್ ಡಿಸ್ಕ್ರಿಪ್ಶನ್‌ನಲ್ಲಿ</div>
     </div>
   </footer>
@@ -552,17 +575,17 @@ def render_slide_html(
   <div class="bg-pattern"></div>
   <div class="intro-wrap">
     <div class="intro-logo-ring">{logo_el}</div>
-    <div class="intro-pill">OFFICIAL JOB ALERT • 2026</div>
-    <div class="intro-title">Karnataka <span>Jobs Hub</span></div>
+    <div class="intro-pill">ಅಧಿಕೃತ ಉದ್ಯೋಗ ಮಾಹಿತಿ • 2026</div>
+    <div class="intro-title">ಕರ್ನಾಟಕ <span>ಜಾಬ್ಸ್ ಹಬ್</span></div>
     <div class="intro-kn">{_esc(slide.get("brand_kn", config.CHANNEL_BRAND_KN))}</div>
     <div class="intro-tag">{_esc(slide.get("tagline", ""))}</div>
     <div class="intro-cta-bar">
-      <span class="eng-pill eng-like">👍 LIKE</span>
-      <span class="eng-pill eng-sub">▶ SUBSCRIBE</span>
-      <span class="eng-pill eng-bell">🔔 BELL ICON</span>
-      <span class="eng-pill eng-share">↗ SHARE</span>
+      <span class="eng-pill eng-like">👍 ಲೈಕ್</span>
+      <span class="eng-pill eng-sub">▶ ಸಬ್‌ಸ್ಕ್ರೈಬ್</span>
+      <span class="eng-pill eng-bell">🔔 ಬೆಲ್ ಐಕಾನ್</span>
+      <span class="eng-pill eng-share">↗ ಶೇರ್</span>
     </div>
-    <div class="intro-disclaimer">⚠️ ಸೂಚನೆ: ಈ ಮಾಹಿತಿ ಕೇವಲ ಶೈಕ್ಷಣಿಕ ಉದ್ದೇಶಕ್ಕಾಗಿ. ಅರ್ಜಿ ಸಲ್ಲಿಸುವ ಮೊದಲು ಅಧಿಕೃತ ಅಧಿಸೂಚನೆ PDF ಅನ್ನು ಕಡ್ಡಾಯವಾಗಿ ಪರಿಶೀಲಿಸಿ.</div>
+    <div class="intro-disclaimer">⚠️ ಸೂಚನೆ: ಈ ಮಾಹಿತಿ ಕೇವಲ ಶೈಕ್ಷಣಿಕ ಉದ್ದೇಶಕ್ಕಾಗಿ. ಅರ್ಜಿ ಸಲ್ಲಿಸುವ ಮೊದಲು ಅಧಿಕೃತ ಅಧಿಸೂಚನೆ ಪಿಡಿಎಫ್ ಅನ್ನು ಕಡ್ಡಾಯವಾಗಿ ಪರಿಶೀಲಿಸಿ.</div>
   </div>
   <div class="progress-track"><div class="progress-fill" style="width:8%"></div></div>
 </body>
@@ -582,7 +605,7 @@ def render_slide_html(
 <body class="dark">
   <div class="bg-pattern"></div>
   <div class="disc-wrap">
-    <div class="disc-badge">⚠️ ಪ್ರಮುಖ ಸೂಚನೆ / DISCLAIMER</div>
+    <div class="disc-badge">⚠️ ಪ್ರಮುಖ ಸೂಚನೆ • ಹಕ್ಕುತ್ಯಾಗ</div>
     <div class="disc-box">
       <div class="disc-text">{_esc(shown)}<span class="disc-caret"></span></div>
     </div>
@@ -654,6 +677,25 @@ def render_slide_html(
             f'<div class="split-2"><div class="panel">{tl_html}</div>'
             f'<div class="panel">{hl_html}</div></div>'
         )
+    elif t == "documents":
+        docs_html = "".join(
+            f'<div class="doc-card"><div class="doc-check">✓</div>'
+            f'<div class="doc-text">{_esc(d)}</div></div>'
+            for d in slide["docs"]
+        )
+        tip_html = (
+            f'<div class="tip-box">💡 ಪ್ರಮುಖ ಸಲಹೆ: {_esc(slide["tip"])}</div>'
+            if slide.get("tip")
+            else ""
+        )
+        body = (
+            f'<div class="section-header">'
+            f'<div class="sec-num">{_esc(slide["section_num"])}</div>'
+            f'<div><div class="sec-title">{_esc(slide["title"])}</div>'
+            f'<div class="sec-sub">{_esc(slide["subtitle"])}</div></div></div>'
+            f'<div class="doc-grid">{docs_html}</div>'
+            f'{tip_html}'
+        )
     elif t == "apply":
         steps_html = "".join(
             f'<div class="step-row"><div class="step-idx">{i + 1}</div>'
@@ -672,8 +714,8 @@ def render_slide_html(
             f'<div class="mockup-body">'
             f'<div class="mock-title">ಅಧಿಕೃತ ಲಿಂಕ್‌ಗಳು ಡಿಸ್ಕ್ರಿಪ್ಶನ್‌ನಲ್ಲಿ</div>'
             f'<div class="red-box-cta">'
-            f'<div class="btn-apply">APPLY ONLINE ↗</div>'
-            f'<div class="btn-pdf">📄 Official Notification PDF</div>'
+            f'<div class="btn-apply">ಆನ್‌ಲೈನ್‌ನಲ್ಲಿ ಅರ್ಜಿ ಸಲ್ಲಿಸಿ ↗</div>'
+            f'<div class="btn-pdf">📄 ಅಧಿಕೃತ ಅಧಿಸೂಚನೆ ಪಿಡಿಎಫ್</div>'
             f'</div>'
             f'<div class="mock-note">⬇ ಕೆಳಗಿನ ಲಿಂಕ್ ಕ್ಲಿಕ್ ಮಾಡಿ</div>'
             f'</div></div></div>'
@@ -688,10 +730,10 @@ def render_slide_html(
             f'<div class="intro-logo-ring" style="width:150px;height:150px;border-radius:30px;margin-bottom:20px;">{_logo_html("intro-logo-img", "logo-mark")}</div>'
             f'<div class="outro-title">{_esc(slide["headline"])}</div>'
             f'<div class="intro-cta-bar" style="margin-top:0;margin-bottom:28px;">'
-            f'<span class="eng-pill eng-like{pop}">👍 LIKE</span>'
-            f'<span class="eng-pill eng-sub{pop}">▶ {"SUBSCRIBED ✓" if cta_active else "SUBSCRIBE"}</span>'
-            f'<span class="eng-pill eng-bell{pop}">🔔 {"ALL ALERTS ON" if cta_active else "ಬೆಲ್ ಐಕಾನ್ ಒತ್ತಿ"}</span>'
-            f'<span class="eng-pill eng-share">↗ SHARE</span>'
+            f'<span class="eng-pill eng-like{pop}">👍 ಲೈಕ್</span>'
+            f'<span class="eng-pill eng-sub{pop}">▶ {"ಸಬ್‌ಸ್ಕ್ರೈಬ್ ಆಗಿದೆ ✓" if cta_active else "ಸಬ್‌ಸ್ಕ್ರೈಬ್ ಮಾಡಿ"}</span>'
+            f'<span class="eng-pill eng-bell{pop}">🔔 {"ಎಲ್ಲಾ ಅಧಿಸೂಚನೆ ಆನ್" if cta_active else "ಬೆಲ್ ಐಕಾನ್ ಒತ್ತಿ"}</span>'
+            f'<span class="eng-pill eng-share">↗ ಶೇರ್ ಮಾಡಿ</span>'
             f'</div>'
             f'<div class="outro-points">{pts_html}</div>'
             f'<div class="outro-site">{_esc(slide["website"])}</div>'

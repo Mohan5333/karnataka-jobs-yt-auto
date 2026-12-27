@@ -80,10 +80,10 @@ def main() -> None:
             continue
 
         metadata = build_youtube_metadata(article)
-        slides = build_slides_and_narration(article)
+        slides, thumb_kn = build_slides_and_narration(article)
         job_dir = Path(config.OUTPUT_DIR) / article.slug[:60]
 
-        artifacts = build_video(article, slides, metadata, job_dir)
+        artifacts = build_video(article, slides, metadata, job_dir, thumb_kn=thumb_kn)
 
         if config.DRY_RUN:
             print(f"[main] DRY_RUN enabled — skipping YouTube upload for: {metadata['title']}")
