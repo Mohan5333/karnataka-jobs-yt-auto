@@ -1,0 +1,121 @@
+"""Hourly pipeline: scrape karnatakajobshub.pages.dev -> render 16:9 video -> upload YouTube."""
+
+from __future__ import annotations
+
+import json
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Dict
+
+import config
+from content_builder import build_slides_and_narration, build_youtube_metadata
+from scraper import fetch_latest_article_links, parse_article
+from video_builder import build_video
+from youtube_uploader import upload_video
+
+
+def load_state(path: Path) -> Dict:
+    if not path.exists():
+        return {"uploaded": [], "seen_hashes": []}
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        data.setdefault("uploaded", [])
+        data.setdefault("seen_hashes", [])
+        return data
+    except json.JSONDecodeError:
+        return {"uploaded": [], "seen_hashes": []}
+
+
+def save_state(path: Path, state: Dict) -> None:
+    path.write_text(json.dumps(state, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
+
+def main() -> None:
+    state_path = Path(config.STATE_FILE)
+    state = load_state(state_path)
+    uploaded_urls = {item["url"] for item in state["uploaded"] if isinstance(item, dict)}
+    seen_hashes = set(state["seen_hashes"])
+
+    print(f"[main] Checking {config.SITE_URL} (DRY_RUN={config.DRY_RUN}, MAX={config.MAX_VIDEOS_PER_RUN})")
+    links = fetch_latest_article_links(limit=25)
+    print(f"[main] Found {len(links)} article links on homepage.")
+
+    # Process oldest new articles first so YouTube timeline stays chronological
+    candidates = [item for item in links if item["canon_url"] not in uploaded_urls]
+    candidates.reverse()
+
+    processed = 0
+    for item in candidates:
+        if processed >= config.MAX_VIDEOS_PER_RUN:
+            print(f"[main] Reached MAX_VIDEOS_PER_RUN={config.MAX_VIDEOS_PER_RUN}. Remaining will run next hour.")
+            break
+
+        if item.get("category", "").lower() in config.SKIP_CATEGORIES:
+            print(f"[main] Skipping category '{item['category']}': {item['title']}")
+            continue
+
+        try:
+            article = parse_article(
+                item["url"],
+                fallback_category=item.get("category", ""),
+                fallback_last_date=item.get("last_date", ""),
+            )
+        except Exception as exc:
+            print(f"[main] Failed parsing {item['url']}: {exc}")
+            continue
+
+        # Duplicate story check (e.g., two posts for BEL 25 trainee engineer posts)
+        if article.content_hash in seen_hashes:
+            print(f"[main] Skipping duplicate recruitment: {article.title}")
+            uploaded_urls.add(article.url)
+            state["uploaded"].append(
+                {
+                    "url": article.url,
+                    "title": article.title,
+                    "skipped_duplicate": True,
+                    "timestamp": datetime.now(timezone.utc).isoformat(),
+                }
+            )
+            save_state(state_path, state)
+            continue
+
+        metadata = build_youtube_metadata(article)
+        slides = build_slides_and_narration(article)
+        job_dir = Path(config.OUTPUT_DIR) / article.slug[:60]
+
+        artifacts = build_video(article, slides, metadata, job_dir)
+
+        if config.DRY_RUN:
+            print(f"[main] DRY_RUN enabled — skipping YouTube upload for: {metadata['title']}")
+            processed += 1
+            continue
+
+        result = upload_video(
+            video_path=str(artifacts["video"]),
+            thumbnail_path=str(artifacts["thumbnail"]),
+            title=metadata["title"],
+            description=metadata["description"],
+            tags=metadata["tags"],
+        )
+
+        uploaded_urls.add(article.url)
+        seen_hashes.add(article.content_hash)
+        state["uploaded"].append(
+            {
+                "url": article.url,
+                "title": article.title,
+                "youtube_id": result["id"],
+                "youtube_url": result["url"],
+                "content_hash": article.content_hash,
+                "timestamp": datetime.now(timezone.utc).isoformat(),
+            }
+        )
+        state["seen_hashes"] = sorted(seen_hashes)
+        save_state(state_path, state)
+        processed += 1
+
+    print(f"[main] Done. Processed {processed} video(s) this run.")
+
+
+if __name__ == "__main__":
+    main()

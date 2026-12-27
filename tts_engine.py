@@ -1,0 +1,205 @@
+"""Pluggable natural Kannada TTS engine.
+
+Providers (selected via TTS_PROVIDER env var; default "auto"):
+  - "gemini"     : Google AI Studio Gemini TTS (gemini-3.8-flash-tts)
+  - "elevenlabs" : ElevenLabs REST API (eleven_v3 — supports Kannada)
+  - "sarvam"     : Sarvam AI Bulbul TTS (native kn-IN Indian voices)
+  - "edge"       : Free Microsoft Edge Neural TTS fallback (no API key needed)
+
+In "auto" mode, picks the first configured API key:
+  GEMINI_API_KEY -> ELEVENLABS_API_KEY (+ ELEVENLABS_VOICE_ID) -> SARVAM_API_KEY -> edge
+"""
+
+from __future__ import annotations
+
+import asyncio
+import base64
+import re
+import wave
+from pathlib import Path
+
+import edge_tts
+import requests
+
+import config
+
+
+def resolve_provider() -> str:
+    requested = (config.TTS_PROVIDER or "auto").strip().lower()
+    if requested != "auto":
+        return requested
+    if config.GEMINI_API_KEY:
+        return "gemini"
+    if config.ELEVENLABS_API_KEY and config.ELEVENLABS_VOICE_ID:
+        return "elevenlabs"
+    if config.SARVAM_API_KEY:
+        return "sarvam"
+    return "edge"
+
+
+def _write_pcm_as_wav(pcm_bytes: bytes, out_path: Path, sample_rate: int = 24000, channels: int = 1) -> None:
+    if pcm_bytes[:4] == b"RIFF":
+        out_path.write_bytes(pcm_bytes)
+        return
+    with wave.open(str(out_path), "wb") as wf:
+        wf.setnchannels(channels)
+        wf.setsampwidth(2)  # 16-bit signed LE PCM
+        wf.setframerate(sample_rate)
+        wf.writeframes(pcm_bytes)
+
+
+def _synthesize_gemini(text: str, out_base: Path) -> Path:
+    if not config.GEMINI_API_KEY:
+        raise RuntimeError("GEMINI_API_KEY is not set.")
+
+    url = (
+        f"https://generativelanguage.googleapis.com/v1beta/models/"
+        f"{config.GEMINI_TTS_MODEL}:generateContent"
+    )
+    payload = {
+        "contents": [
+            {
+                "role": "user",
+                "parts": [
+                    {
+                        "text": (
+                            "Read the following Kannada job news announcement clearly, "
+                            "warmly, and naturally like a professional human news anchor:\n\n"
+                            f"{text}"
+                        )
+                    }
+                ],
+            }
+        ],
+        "generationConfig": {
+            "responseModalities": ["AUDIO"],
+            "speechConfig": {
+                "voiceConfig": {
+                    "prebuiltVoiceConfig": {
+                        "voiceName": config.GEMINI_TTS_VOICE,
+                    }
+                }
+            },
+        },
+    }
+    headers = {
+        "x-goog-api-key": config.GEMINI_API_KEY,
+        "Content-Type": "application/json",
+    }
+    resp = requests.post(url, json=payload, headers=headers, timeout=90)
+    if resp.status_code != 200:
+        raise RuntimeError(f"Gemini TTS error {resp.status_code}: {resp.text[:300]}")
+
+    data = resp.json()
+    parts = data.get("candidates", [{}])[0].get("content", {}).get("parts", [])
+    inline = next((p["inlineData"] for p in parts if "inlineData" in p), None)
+    if not inline:
+        raise RuntimeError(f"Gemini TTS returned no audio data: {str(data)[:300]}")
+
+    mime = inline.get("mimeType", "audio/l16; rate=24000; channels=1")
+    raw_audio = base64.b64decode(inline["data"])
+
+    rate_m = re.search(r"rate=(\d+)", mime, re.I)
+    ch_m = re.search(r"channels=(\d+)", mime, re.I)
+    sample_rate = int(rate_m.group(1)) if rate_m else 24000
+    channels = int(ch_m.group(1)) if ch_m else 1
+
+    out_path = out_base.with_suffix(".wav")
+    if "mpeg" in mime.lower() or "mp3" in mime.lower():
+        out_path = out_base.with_suffix(".mp3")
+        out_path.write_bytes(raw_audio)
+    else:
+        _write_pcm_as_wav(raw_audio, out_path, sample_rate=sample_rate, channels=channels)
+    return out_path
+
+
+def _synthesize_elevenlabs(text: str, out_base: Path) -> Path:
+    if not config.ELEVENLABS_API_KEY or not config.ELEVENLABS_VOICE_ID:
+        raise RuntimeError("ELEVENLABS_API_KEY and ELEVENLABS_VOICE_ID must both be set.")
+
+    url = f"https://api.elevenlabs.io/v1/text-to-speech/{config.ELEVENLABS_VOICE_ID}"
+    payload = {
+        "text": text,
+        "model_id": config.ELEVENLABS_MODEL,
+        "voice_settings": {
+            "stability": 0.5,
+            "similarity_boost": 0.75,
+        },
+    }
+    headers = {
+        "xi-api-key": config.ELEVENLABS_API_KEY,
+        "Content-Type": "application/json",
+        "Accept": "audio/mpeg",
+    }
+    resp = requests.post(url, json=payload, headers=headers, timeout=90)
+    if resp.status_code != 200:
+        raise RuntimeError(f"ElevenLabs TTS error {resp.status_code}: {resp.text[:300]}")
+
+    out_path = out_base.with_suffix(".mp3")
+    out_path.write_bytes(resp.content)
+    return out_path
+
+
+def _synthesize_sarvam(text: str, out_base: Path) -> Path:
+    if not config.SARVAM_API_KEY:
+        raise RuntimeError("SARVAM_API_KEY is not set.")
+
+    url = "https://api.sarvam.ai/text-to-speech"
+    payload = {
+        "text": text,
+        "target_language_code": "kn-IN",
+        "model": config.SARVAM_TTS_MODEL,
+        "pace": 1.0,
+        "speech_sample_rate": 24000,
+    }
+    if config.SARVAM_SPEAKER:
+        payload["speaker"] = config.SARVAM_SPEAKER
+
+    headers = {
+        "api-subscription-key": config.SARVAM_API_KEY,
+        "Content-Type": "application/json",
+    }
+    resp = requests.post(url, json=payload, headers=headers, timeout=90)
+    if resp.status_code != 200:
+        raise RuntimeError(f"Sarvam TTS error {resp.status_code}: {resp.text[:300]}")
+
+    audios = resp.json().get("audios") or []
+    if not audios:
+        raise RuntimeError("Sarvam TTS returned empty audios list.")
+
+    raw_audio = base64.b64decode(audios[0])
+    out_path = out_base.with_suffix(".wav")
+    if raw_audio[:4] == b"RIFF":
+        out_path.write_bytes(raw_audio)
+    else:
+        _write_pcm_as_wav(raw_audio, out_path, sample_rate=24000, channels=1)
+    return out_path
+
+
+async def _synthesize_edge_async(text: str, out_path: Path) -> None:
+    communicate = edge_tts.Communicate(
+        text=text,
+        voice=config.TTS_VOICE,
+        rate=config.TTS_RATE,
+    )
+    await communicate.save(str(out_path))
+
+
+def _synthesize_edge(text: str, out_base: Path) -> Path:
+    out_path = out_base.with_suffix(".mp3")
+    asyncio.run(_synthesize_edge_async(text, out_path))
+    return out_path
+
+
+def synthesize_speech(text: str, out_base: Path) -> Path:
+    """Synthesize Kannada speech with the active TTS provider and return the saved audio path."""
+    provider = resolve_provider()
+    if provider == "gemini":
+        return _synthesize_gemini(text, out_base)
+    if provider == "elevenlabs":
+        return _synthesize_elevenlabs(text, out_base)
+    if provider == "sarvam":
+        return _synthesize_sarvam(text, out_base)
+    if provider == "edge":
+        return _synthesize_edge(text, out_base)
+    raise ValueError(f"Unsupported TTS_PROVIDER: {provider}")
