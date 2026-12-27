@@ -1,4 +1,15 @@
 {
-  "uploaded": [],
-  "seen_hashes": []
+  "uploaded": [
+    {
+      "url": "https://karnatakajobshub.pages.dev/jobs/rrb-ntpc-ug-city-intimation-slip-2026-released-check-exam-city-date-sh",
+      "title": "RRB NTPC UG City Intimation Slip 2026 Released: Check Exam City, Date & Shift Details",
+      "youtube_id": "cqof1IKEtjo",
+      "youtube_url": "https://youtu.be/cqof1IKEtjo",
+      "content_hash": "72d77d934e83bc31",
+      "timestamp": "2026-12-27T10:35:21.157227+00:00"
+    }
+  ],
+  "seen_hashes": [
+    "72d77d934e83bc31"
+  ]
 }
