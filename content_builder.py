@@ -184,6 +184,62 @@ def _is_placeholder(val: str) -> bool:
     )
 
 
+def _enrich_facts_via_gemini_search(article: JobArticle) -> JobArticle:
+    """When the scraped article page has placeholder fields ('Check Notification'),
+    use free-tier Gemini + Google Search grounding to fetch real exact dates, age limit,
+    age relaxation, salary, and fee from official recruitment sources.
+    """
+    if not config.GEMINI_API_KEY:
+        return article
+
+    needs_enrichment = any(
+        _is_placeholder(x)
+        for x in (article.age_limit, article.salary, article.last_date, article.qualification)
+    )
+    if not needs_enrichment:
+        return article
+
+    url = (
+        f"https://generativelanguage.googleapis.com/v1beta/models/"
+        f"{config.GEMINI_TEXT_MODEL}:generateContent"
+    )
+    prompt = (
+        f"Search official government/recruitment sources for this exact job notification:\n"
+        f"Title: {article.title}\n"
+        f"Organization: {article.organization}\n\n"
+        "Extract ONLY verified, factual details (do NOT guess). Return a concise plain-text summary with:\n"
+        "- Exact Vacancies\n"
+        "- Exact Qualification\n"
+        "- Exact Pay Scale / Salary\n"
+        "- Exact Age Limit and SC/ST/OBC/Cat-1/PwD Age Relaxation\n"
+        "- Exact Start Date, Last Date, Exam Date\n"
+        "- Exact Application Fee (General/OBC and SC/ST/PwD)\n"
+        "- Exact Selection Process and Required Documents\n"
+    )
+    payload = {
+        "contents": [{"role": "user", "parts": [{"text": prompt}]}],
+        "tools": [{"google_search": {}}],
+        "generationConfig": {"temperature": 0.1},
+    }
+    headers = {"x-goog-api-key": config.GEMINI_API_KEY, "Content-Type": "application/json"}
+    try:
+        resp = requests.post(url, json=payload, headers=headers, timeout=35)
+        if resp.status_code == 200:
+            parts = resp.json().get("candidates", [{}])[0].get("content", {}).get("parts", [])
+            grounded_txt = " ".join(p.get("text", "") for p in parts if isinstance(p, dict)).strip()
+            if grounded_txt:
+                article.body_text = (
+                    f"[VERIFIED WEB SEARCH FACTS]\n{grounded_txt[:2800]}\n\n"
+                    f"[ARTICLE PAGE]\n{(article.body_text or '')[:1800]}"
+                )
+                print(f"[script:search] Enriched missing fields via Gemini Google Search ({len(grounded_txt)} chars).")
+        else:
+            print(f"[script:search] Skipped ({resp.status_code}): {resp.text[:160]}")
+    except Exception as exc:
+        print(f"[script:search] Grounding skipped ({exc})")
+    return article
+
+
 def _adapt_video_with_gemini(article: JobArticle, slides: List[Dict], kind_kn: str) -> tuple[List[Dict], Dict]:
     """Single free-tier Gemini call that applies the Kannada Job Video Adaptation Skill:
     1. Thinks about the exact article type (recruitment vs admit card vs postponed vs result).
@@ -546,6 +602,7 @@ def build_slides_and_narration(article: JobArticle) -> tuple[List[Dict], Dict]:
     Intro -> Typewriter Disclaimer -> Hook -> Overview -> Dates/Age/Fee -> Documents -> Apply -> Outro.
     Returns (slides, thumb_kn_dict).
     """
+    article = _enrich_facts_via_gemini_search(article)
     org_kn = _localize_to_kn_display(_smart_org(article))
     loc_kn = _localize_to_kn_display(article.location)
     kind_kn = _detect_post_kind_kn(article)
