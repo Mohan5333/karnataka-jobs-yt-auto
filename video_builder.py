@@ -39,8 +39,10 @@ def _render_images_with_playwright(
     slides: List[Dict],
     article: JobArticle,
     work_dir: Path,
-) -> tuple[List[Path], Path]:
+) -> tuple[List[Path], Path, List[Path], Path | None]:
     slide_paths: List[Path] = []
+    disc_frames: List[Path] = []
+    outro_active_path: Path | None = None
     thumb_path = work_dir / "thumbnail.jpg"
 
     with sync_playwright() as p:
@@ -50,18 +52,51 @@ def _render_images_with_playwright(
         total = len(slides)
         deadline_label = f"ಕೊನೆಯ ದಿನ: {article.last_date}" if article.last_date else "JOB ALERT 2026"
         for idx, slide in enumerate(slides):
+            if slide["type"] == "disclaimer":
+                for step_idx, pct in enumerate((30, 58, 82, 100)):
+                    html_str = render_slide_html(
+                        slide,
+                        idx,
+                        total,
+                        deadline_text=deadline_label,
+                        theme_seed=article.slug,
+                        reveal_pct=pct,
+                    )
+                    page.set_content(html_str, wait_until="networkidle")
+                    page.wait_for_timeout(150)
+                    f_path = work_dir / f"disc_{step_idx:02d}.png"
+                    page.screenshot(path=str(f_path), full_page=False)
+                    disc_frames.append(f_path)
+                slide_paths.append(disc_frames[-1])
+                continue
+
             html_str = render_slide_html(
                 slide,
                 idx,
                 total,
                 deadline_text=deadline_label,
                 theme_seed=article.slug,
+                article_image_url=article.image_url,
             )
             page.set_content(html_str, wait_until="networkidle")
             page.wait_for_timeout(300)
             png_path = work_dir / f"slide_{idx:02d}.png"
             page.screenshot(path=str(png_path), full_page=False)
             slide_paths.append(png_path)
+
+            if slide["type"] == "outro":
+                act_html = render_slide_html(
+                    slide,
+                    idx,
+                    total,
+                    deadline_text=deadline_label,
+                    theme_seed=article.slug,
+                    cta_active=True,
+                )
+                page.set_content(act_html, wait_until="networkidle")
+                page.wait_for_timeout(200)
+                outro_active_path = work_dir / f"slide_{idx:02d}_active.png"
+                page.screenshot(path=str(outro_active_path), full_page=False)
         page.close()
 
         # YouTube Thumbnail (1280x720 JPG < 2MB)
@@ -78,21 +113,27 @@ def _render_images_with_playwright(
         tpage.close()
         browser.close()
 
-    return slide_paths, thumb_path
+    return slide_paths, thumb_path, disc_frames, outro_active_path
 
 
-def _encode_intro_clip(image_path: Path, chime_path: Path, clip_path: Path) -> None:
-    """Encode signature 2.8s channel intro clip with zoom-in + copyright-free brand chime."""
-    duration = 2.8
+def _encode_intro_clip(image_path: Path, chime_path: Path, bgm_path: Path, clip_path: Path) -> None:
+    """Encode signature 4.2s channel intro clip with smooth zoom-in + brand chime + subtle BGM."""
+    duration = 4.2
     total_frames = int(round(duration * config.FPS))
     vf = (
-        f"scale=2112:1188,"
-        f"zoompan=z='1.08-0.08*(on/{total_frames})':"
+        f"scale=2160:1215,"
+        f"zoompan=z='1.10-0.10*(on/{total_frames})':"
         f"x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':"
         f"d={total_frames}:s={config.VIDEO_WIDTH}x{config.VIDEO_HEIGHT}:fps={config.FPS},"
         f"format=yuv420p,"
-        f"fade=t=in:st=0:d=0.35,"
-        f"fade=t=out:st={duration - 0.35:.2f}:d=0.35"
+        f"fade=t=in:st=0:d=0.45,"
+        f"fade=t=out:st={duration - 0.40:.2f}:d=0.40"
+    )
+    filter_complex = (
+        f"[0:v]{vf}[vout];"
+        f"[1:a]aresample=48000,aformat=channel_layouts=stereo,apad=pad_dur=2.5,atrim=0:{duration:.2f},volume=0.95[chime];"
+        f"[2:a]aresample=48000,aformat=channel_layouts=stereo,volume=0.14,atrim=0:{duration:.2f}[bed];"
+        f"[chime][bed]amix=inputs=2:duration=first:dropout_transition=0:normalize=0,atrim=0:{duration:.2f}[aout]"
     )
     subprocess.run(
         [
@@ -102,12 +143,18 @@ def _encode_intro_clip(image_path: Path, chime_path: Path, clip_path: Path) -> N
             str(image_path),
             "-i",
             str(chime_path),
+            "-stream_loop",
+            "-1",
+            "-i",
+            str(bgm_path),
             "-t",
             f"{duration:.2f}",
-            "-vf",
-            vf,
-            "-af",
-            f"aresample=48000,aformat=channel_layouts=stereo,apad=pad_dur=1.0,atrim=0:{duration:.2f}",
+            "-filter_complex",
+            filter_complex,
+            "-map",
+            "[vout]",
+            "-map",
+            "[aout]",
             "-r",
             str(config.FPS),
             "-c:v",
@@ -130,6 +177,59 @@ def _encode_intro_clip(image_path: Path, chime_path: Path, clip_path: Path) -> N
         ],
         check=True,
     )
+
+
+def _encode_disclaimer_clip(disc_frames: List[Path], pop_path: Path, bgm_path: Path, clip_path: Path) -> None:
+    """Encode short 3.2s typewriter-reveal disclaimer clip with subtle typing/pop ticks."""
+    frame_durs = [0.65, 0.65, 0.65, 1.25]
+    total_dur = sum(frame_durs)
+    cmd = ["ffmpeg", "-y"]
+    for fp, d in zip(disc_frames, frame_durs):
+        cmd += ["-loop", "1", "-t", f"{d:.2f}", "-i", str(fp)]
+    cmd += ["-i", str(pop_path), "-stream_loop", "-1", "-i", str(bgm_path)]
+
+    v_concat = "".join(f"[{i}:v]scale={config.VIDEO_WIDTH}:{config.VIDEO_HEIGHT},fps={config.FPS},format=yuv420p[dv{i}];" for i in range(len(disc_frames)))
+    v_inputs = "".join(f"[dv{i}]" for i in range(len(disc_frames)))
+    pop_idx = len(disc_frames)
+    bgm_idx = pop_idx + 1
+    filter_complex = (
+        f"{v_concat}{v_inputs}concat=n={len(disc_frames)}:v=1:a=0,fade=t=in:st=0:d=0.20,fade=t=out:st={total_dur - 0.25:.2f}:d=0.25[vout];"
+        f"[{pop_idx}:a]aresample=48000,aformat=channel_layouts=stereo,volume=0.26[p1];"
+        f"[{pop_idx}:a]aresample=48000,aformat=channel_layouts=stereo,adelay=650|650,volume=0.26[p2];"
+        f"[{pop_idx}:a]aresample=48000,aformat=channel_layouts=stereo,adelay=1300|1300,volume=0.26[p3];"
+        f"[{bgm_idx}:a]aresample=48000,aformat=channel_layouts=stereo,volume=0.10,atrim=0:{total_dur:.2f}[bed];"
+        f"[p1][p2][p3][bed]amix=inputs=4:duration=longest:dropout_transition=0:normalize=0,atrim=0:{total_dur:.2f}[aout]"
+    )
+    cmd += [
+        "-filter_complex",
+        filter_complex,
+        "-map",
+        "[vout]",
+        "-map",
+        "[aout]",
+        "-t",
+        f"{total_dur:.2f}",
+        "-r",
+        str(config.FPS),
+        "-c:v",
+        "libx264",
+        "-preset",
+        "veryfast",
+        "-crf",
+        "23",
+        "-c:a",
+        "aac",
+        "-b:a",
+        "160k",
+        "-ar",
+        "48000",
+        "-ac",
+        "2",
+        "-movflags",
+        "+faststart",
+        str(clip_path),
+    ]
+    subprocess.run(cmd, check=True)
 
 
 def _ken_burns_expr(slide_index: int, total_frames: int) -> str:
@@ -311,22 +411,26 @@ def build_video(article: JobArticle, slides: List[Dict], metadata: Dict, out_dir
     bgm_path = custom_bgm if custom_bgm.exists() else sfx["bgm"]
 
     print(f"[video] Rendering {len(slides)} slides + logo + theme + thumbnail for: {article.slug} (TTS={provider})")
-    slide_paths, thumb_path = _render_images_with_playwright(slides, article, out_dir)
+    slide_paths, thumb_path, disc_frames, outro_active_path = _render_images_with_playwright(slides, article, out_dir)
 
     clip_paths: List[Path] = []
     for idx, (slide, png_path) in enumerate(zip(slides, slide_paths)):
         clip_path = out_dir / f"clip_{idx:02d}.mp4"
         if slide["type"] == "intro":
-            print(f"[sfx] Encoding branded intro clip ({idx + 1}/{len(slides)})...")
-            _encode_intro_clip(png_path, sfx["intro"], clip_path)
+            print(f"[sfx] Encoding branded 4.2s intro clip ({idx + 1}/{len(slides)})...")
+            _encode_intro_clip(png_path, sfx["intro"], bgm_path, clip_path)
+        elif slide["type"] == "disclaimer":
+            print(f"[sfx] Encoding typewriter disclaimer clip ({idx + 1}/{len(slides)})...")
+            _encode_disclaimer_clip(disc_frames, sfx["pop"], bgm_path, clip_path)
         else:
             audio_base = out_dir / f"audio_{idx:02d}"
             print(f"[tts:{provider}] Generating Kannada voiceover for slide {idx + 1}/{len(slides)}...")
             audio_path = synthesize_speech(slide["narration"], audio_base, voice_seed=article.slug)
             is_outro = slide["type"] == "outro"
             slide_sfx = sfx["bell"] if is_outro else (sfx["whoosh"] if idx % 2 == 1 else sfx["pop"])
+            use_img = outro_active_path if (is_outro and outro_active_path) else png_path
             _encode_slide_clip(
-                png_path,
+                use_img,
                 audio_path,
                 clip_path,
                 slide_sfx,

@@ -352,6 +352,15 @@ def build_slides_and_narration(article: JobArticle) -> List[Dict]:
             "caption": "Official Job Alert • Subscribe",
         },
         {
+            "type": "disclaimer",
+            "text": (
+                "ಸೂಚನೆ: ಈ ವಿಡಿಯೋದಲ್ಲಿರುವ ಉದ್ಯೋಗ ಮಾಹಿತಿಯು ಕೇವಲ ಶೈಕ್ಷಣಿಕ ಮತ್ತು ಮಾಹಿತಿ ಉದ್ದೇಶಕ್ಕಾಗಿ ಮಾತ್ರ. "
+                "ಅರ್ಜಿ ಸಲ್ಲಿಸುವ ಮೊದಲು ಅಧಿಕೃತ ಅಧಿಸೂಚನೆ PDF ಅನ್ನು ಕಡ್ಡಾಯವಾಗಿ ಪರಿಶೀಲಿಸಿ."
+            ),
+            "narration": "",
+            "caption": "Disclaimer • Verify Official Notification",
+        },
+        {
             "type": "hero",
             "kicker": f"{article.category.upper()}  •  {article.location.upper()}",
             "headline": f"{org} {kind_kn} 2026",

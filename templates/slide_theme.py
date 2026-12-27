@@ -162,6 +162,74 @@ body.dark .bg-pattern {
 .intro-cta-bar {
   display: flex; align-items: center; gap: 22px; margin-top: 38px;
 }
+.intro-disclaimer {
+  margin-top: 28px;
+  padding: 10px 26px;
+  border-radius: 999px;
+  background: rgba(6, 36, 66, 0.72);
+  border: 2px solid rgba(255, 214, 10, 0.55);
+  color: #f8fafc;
+  font-size: 20px;
+  font-weight: 600;
+  max-width: 1520px;
+}
+.slide-disclaimer {
+  position: absolute;
+  bottom: 122px;
+  left: 68px;
+  right: 68px;
+  text-align: center;
+  font-size: 16px;
+  font-weight: 700;
+  color: #64748b;
+  letter-spacing: 0.2px;
+}
+body.dark .slide-disclaimer {
+  color: rgba(255, 255, 255, 0.76);
+}
+.disc-wrap {
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  height: 100%; padding: 0 110px; text-align: center;
+}
+.disc-badge {
+  background: #ffd60a; color: #062442;
+  font-size: 28px; font-weight: 900; letter-spacing: 1px;
+  padding: 12px 34px; border-radius: 999px;
+  margin-bottom: 36px;
+  box-shadow: 0 10px 26px rgba(0,0,0,0.3);
+}
+.disc-box {
+  width: 100%; max-width: 1380px; min-height: 280px;
+  background: rgba(255,255,255,0.09);
+  border: 3px solid rgba(255,214,10,0.6);
+  border-radius: 28px;
+  padding: 46px 58px;
+  display: flex; align-items: center; justify-content: center;
+  box-shadow: 0 18px 46px rgba(0,0,0,0.35);
+}
+.disc-text {
+  font-size: 40px; font-weight: 700; line-height: 1.55; color: #ffffff;
+}
+.disc-caret {
+  display: inline-block; width: 10px; height: 1.05em;
+  background: #ffd60a; margin-left: 8px; vertical-align: middle;
+}
+.article-thumb {
+  width: 320px; height: 180px; border-radius: 18px;
+  object-fit: cover; border: 4px solid #ffd60a;
+  box-shadow: 0 12px 28px rgba(0,0,0,0.32);
+  flex-shrink: 0;
+}
+.hero-top-flex {
+  display: flex; align-items: center; gap: 30px; margin-bottom: 20px;
+}
+.hero-top-flex .hero-banner-red {
+  flex: 1; margin-bottom: 0;
+}
+.eng-pill.active-pop {
+  transform: scale(1.10);
+  box-shadow: 0 0 0 8px rgba(255,214,10,0.45), 0 16px 36px rgba(0,0,0,0.45);
+}
 .eng-pill {
   display: inline-flex; align-items: center; gap: 10px;
   padding: 14px 28px; border-radius: 999px;
@@ -442,6 +510,7 @@ def _shell(
     </div>
   </header>
   <main class="main">{body_html}</main>
+  <div class="slide-disclaimer">⚠️ ಸೂಚನೆ: ಈ ಮಾಹಿತಿ ಕೇವಲ ಶೈಕ್ಷಣಿಕ ಉದ್ದೇಶಕ್ಕಾಗಿ. ಅರ್ಜಿ ಸಲ್ಲಿಸುವ ಮೊದಲು ಅಧಿಕೃತ ಅಧಿಸೂಚನೆ PDF ಪರಿಶೀಲಿಸಿ.</div>
   <footer class="footer">
     <div class="caption-text">{_esc(caption)}<span class="typing-caret"></span></div>
     <div class="footer-actions">
@@ -462,9 +531,12 @@ def render_slide_html(
     total_slides: int,
     deadline_text: str = "",
     theme_seed: str = "",
+    article_image_url: str = "",
+    reveal_pct: int = 100,
+    cta_active: bool = False,
 ) -> str:
     t = slide["type"]
-    dark = t in ("intro", "hero", "outro")
+    dark = t in ("intro", "disclaimer", "hero", "outro")
     theme = pick_theme(theme_seed)
     themed_css = _apply_theme(BASE_CSS, theme)
 
@@ -490,8 +562,32 @@ def render_slide_html(
       <span class="eng-pill eng-bell">🔔 BELL ICON</span>
       <span class="eng-pill eng-share">↗ SHARE</span>
     </div>
+    <div class="intro-disclaimer">⚠️ ಸೂಚನೆ: ಈ ಮಾಹಿತಿ ಕೇವಲ ಶೈಕ್ಷಣಿಕ ಉದ್ದೇಶಕ್ಕಾಗಿ. ಅರ್ಜಿ ಸಲ್ಲಿಸುವ ಮೊದಲು ಅಧಿಕೃತ ಅಧಿಸೂಚನೆ PDF ಅನ್ನು ಕಡ್ಡಾಯವಾಗಿ ಪರಿಶೀಲಿಸಿ.</div>
   </div>
-  <div class="progress-track"><div class="progress-fill" style="width:10%"></div></div>
+  <div class="progress-track"><div class="progress-fill" style="width:8%"></div></div>
+</body>
+</html>"""
+
+    if t == "disclaimer":
+        full_txt = str(slide.get("text", ""))
+        words = full_txt.split()
+        count = max(1, int(round(len(words) * max(10, min(100, reveal_pct)) / 100.0)))
+        shown = " ".join(words[:count])
+        return f"""<!DOCTYPE html>
+<html lang="kn">
+<head>
+<meta charset="UTF-8">
+<style>{themed_css}</style>
+</head>
+<body class="dark">
+  <div class="bg-pattern"></div>
+  <div class="disc-wrap">
+    <div class="disc-badge">⚠️ ಪ್ರಮುಖ ಸೂಚನೆ / DISCLAIMER</div>
+    <div class="disc-box">
+      <div class="disc-text">{_esc(shown)}<span class="disc-caret"></span></div>
+    </div>
+  </div>
+  <div class="progress-track"><div class="progress-fill" style="width:16%"></div></div>
 </body>
 </html>"""
 
@@ -502,10 +598,27 @@ def render_slide_html(
             f'<div class="val">{_esc(b["value"])}</div></div>'
             for b in slide["badges"]
         )
+        img_tag = (
+            f'<img class="article-thumb" src="{_esc(article_image_url)}" alt="" onerror="this.style.display=\'none\'" />'
+            if article_image_url and article_image_url.startswith("http")
+            else ""
+        )
+        if img_tag:
+            banner_block = (
+                f'<div class="hero-top-flex">'
+                f'<div class="hero-banner-red">'
+                f'<div class="kicker">{_esc(slide["kicker"])}</div>'
+                f'<h1>{_esc(slide["headline"])}</h1></div>'
+                f'{img_tag}</div>'
+            )
+        else:
+            banner_block = (
+                f'<div class="hero-banner-red">'
+                f'<div class="kicker">{_esc(slide["kicker"])}</div>'
+                f'<h1>{_esc(slide["headline"])}</h1></div>'
+            )
         body = (
-            f'<div class="hero-banner-red">'
-            f'<div class="kicker">{_esc(slide["kicker"])}</div>'
-            f'<h1>{_esc(slide["headline"])}</h1></div>'
+            f'{banner_block}'
             f'<div class="hero-banner-yellow">{_esc(slide["subheadline"])}</div>'
             f'<div class="badge-row">{badges_html}</div>'
         )
@@ -566,6 +679,7 @@ def render_slide_html(
             f'</div></div></div>'
         )
     else:
+        pop = " active-pop" if cta_active else ""
         pts_html = "".join(
             f'<div class="outro-pt">✓ {_esc(p)}</div>' for p in slide["points"]
         )
@@ -574,13 +688,13 @@ def render_slide_html(
             f'<div class="intro-logo-ring" style="width:150px;height:150px;border-radius:30px;margin-bottom:20px;">{_logo_html("intro-logo-img", "logo-mark")}</div>'
             f'<div class="outro-title">{_esc(slide["headline"])}</div>'
             f'<div class="intro-cta-bar" style="margin-top:0;margin-bottom:28px;">'
-            f'<span class="eng-pill eng-like">👍 LIKE</span>'
-            f'<span class="eng-pill eng-sub">▶ SUBSCRIBE</span>'
-            f'<span class="eng-pill eng-bell">🔔 ಬೆಲ್ ಐಕಾನ್ ಒತ್ತಿ</span>'
+            f'<span class="eng-pill eng-like{pop}">👍 LIKE</span>'
+            f'<span class="eng-pill eng-sub{pop}">▶ {"SUBSCRIBED ✓" if cta_active else "SUBSCRIBE"}</span>'
+            f'<span class="eng-pill eng-bell{pop}">🔔 {"ALL ALERTS ON" if cta_active else "ಬೆಲ್ ಐಕಾನ್ ಒತ್ತಿ"}</span>'
             f'<span class="eng-pill eng-share">↗ SHARE</span>'
             f'</div>'
             f'<div class="outro-points">{pts_html}</div>'
-            f'<div class="outro-site">🌐 {_esc(slide["website"])}</div>'
+            f'<div class="outro-site">{_esc(slide["website"])}</div>'
             f'</div>'
         )
 
