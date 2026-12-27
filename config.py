@@ -16,7 +16,7 @@ TTS_PROVIDER = os.getenv("TTS_PROVIDER", "auto").strip().lower()
 
 # Google AI Studio (Gemini — BOTH natural spoken Kannada script + studio TTS!)
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "").strip()
-GEMINI_TEXT_MODEL = os.getenv("GEMINI_TEXT_MODEL", "gemini-2.5-flash").strip()
+GEMINI_TEXT_MODEL = os.getenv("GEMINI_TEXT_MODEL", "gemini-3.5-flash-lite").strip()
 GEMINI_TTS_MODEL = os.getenv("GEMINI_TTS_MODEL", "gemini-3.8-flash-tts").strip()
 GEMINI_TTS_FALLBACK_MODEL = os.getenv("GEMINI_TTS_FALLBACK_MODEL", "gemini-2.5-flash-preview-tts").strip()
 # Rotate male voices Riko and Rami across videos (falls back to Orus if unavailable on core tier)
