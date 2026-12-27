@@ -127,8 +127,60 @@ def _extract_org_from_title(title: str) -> str:
     return _clean(title.split(":")[0][:40])
 
 
+def _fetch_from_sitemap(limit: int = 25) -> List[Dict[str, str]]:
+    """Fetch latest /jobs/*.html URLs from sitemap.xml (works even when homepage renders via JS)."""
+    sitemap_url = urljoin(config.SITE_URL + "/", "sitemap.xml")
+    resp = requests.get(sitemap_url, headers=HEADERS, timeout=config.REQUEST_TIMEOUT)
+    resp.raise_for_status()
+    soup = BeautifulSoup(resp.text, "xml")
+
+    entries: List[tuple[str, str, str]] = []
+    seen_urls = set()
+    for url_node in soup.find_all("url"):
+        loc = url_node.find("loc")
+        if not loc or not loc.text:
+            continue
+        full_url = loc.text.strip()
+        if "/jobs/" not in full_url:
+            continue
+        canon = re.sub(r"\.html$", "", full_url.split("#")[0].split("?")[0])
+        if canon in seen_urls:
+            continue
+        seen_urls.add(canon)
+        lastmod_node = url_node.find("lastmod")
+        lastmod = _clean(lastmod_node.text) if lastmod_node and lastmod_node.text else ""
+        entries.append((lastmod, full_url, canon))
+
+    # Keep newest lastmod first while preserving sitemap order within the same date
+    entries.sort(key=lambda e: e[0], reverse=True)
+
+    items: List[Dict[str, str]] = []
+    for lastmod, full_url, canon in entries[:limit]:
+        slug = canon.rstrip("/").split("/")[-1]
+        readable_title = slug.replace("-", " ").title()
+        items.append(
+            {
+                "url": full_url,
+                "canon_url": canon,
+                "title": readable_title,
+                "category": "",
+                "last_date": "",
+                "lastmod": lastmod,
+            }
+        )
+    return items
+
+
 def fetch_latest_article_links(limit: int = 25) -> List[Dict[str, str]]:
-    """Fetch homepage HTML and extract unique job article links (newest first)."""
+    """Fetch unique job article links (newest first) from sitemap.xml, falling back to homepage HTML."""
+    try:
+        sitemap_items = _fetch_from_sitemap(limit=limit)
+        if sitemap_items:
+            print(f"[scraper] Loaded {len(sitemap_items)} job links from sitemap.xml")
+            return sitemap_items
+    except Exception as exc:
+        print(f"[scraper] sitemap.xml lookup failed ({exc}); falling back to homepage HTML.")
+
     resp = requests.get(config.SITE_URL, headers=HEADERS, timeout=config.REQUEST_TIMEOUT)
     resp.raise_for_status()
     soup = BeautifulSoup(resp.text, "html.parser")

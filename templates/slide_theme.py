@@ -1,15 +1,41 @@
-"""Crisp 16:9 HTML/CSS slide & thumbnail templates for Karnataka Jobs Hub.
+"""Upgraded 16:9 HTML/CSS slide & thumbnail templates combining the best of
+Udyoga Bindu (high-contrast 2-tier banners + white lower-third callout + red-box CTA)
+and UdyogaDeepa (persistent Last Date pill + structured 2-column orange-heading tables),
+in Karnataka Jobs Hub's brand palette.
 
-Rendered via headless Chromium (Playwright) so Kannada script ligatures/ottakshara
-shape cleanly with Noto Sans Kannada + HarfBuzz.
+Rendered via headless Chromium (Playwright) for flawless Kannada HarfBuzz shaping.
 """
 
 from __future__ import annotations
 
+import base64
 import html
-from typing import Dict, List
+from pathlib import Path
+from typing import Dict
 
 import config
+
+_LOGO_CACHE: str | None = None
+
+
+def _logo_data_uri() -> str:
+    global _LOGO_CACHE
+    if _LOGO_CACHE is not None:
+        return _LOGO_CACHE
+    logo_path = Path(__file__).with_name("logo.png")
+    if logo_path.exists():
+        b64 = base64.b64encode(logo_path.read_bytes()).decode("ascii")
+        _LOGO_CACHE = f"data:image/png;base64,{b64}"
+    else:
+        _LOGO_CACHE = ""
+    return _LOGO_CACHE
+
+
+def _logo_html(cls: str = "logo-img", fallback_cls: str = "logo-mark") -> str:
+    uri = _logo_data_uri()
+    if uri:
+        return f'<img class="{cls}" src="{uri}" alt="Karnataka Jobs Hub Logo" />'
+    return f'<div class="{fallback_cls}">KJ</div>'
 
 
 def _esc(val: str) -> str:
@@ -25,260 +51,410 @@ body {
   height: 1080px;
   overflow: hidden;
   font-family: 'Noto Sans Kannada', 'Inter', sans-serif;
-  background: radial-gradient(circle at 18% 12%, #135a96 0%, #0b4373 42%, #062442 100%);
-  color: #ffffff;
+  background: #f8fafc;
+  color: #0f172a;
   position: relative;
 }
 
-/* Subtle diagonal geometric grid */
+/* Dark Hero Slide overrides */
+body.dark {
+  background: radial-gradient(circle at 18% 12%, #135a96 0%, #0b4373 45%, #062442 100%);
+  color: #ffffff;
+}
 .bg-pattern {
   position: absolute; inset: 0;
   background-image:
-    linear-gradient(rgba(255,255,255,0.035) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(255,255,255,0.035) 1px, transparent 1px);
+    linear-gradient(rgba(11,67,115,0.045) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(11,67,115,0.045) 1px, transparent 1px);
   background-size: 64px 64px;
   pointer-events: none;
 }
+body.dark .bg-pattern {
+  background-image:
+    linear-gradient(rgba(255,255,255,0.04) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255,255,255,0.04) 1px, transparent 1px);
+}
 
+/* Persistent Top Bar (12% height) with pinned LAST DATE badge */
 .topbar {
-  position: absolute; top: 0; left: 0; right: 0; height: 96px;
-  padding: 0 72px;
+  position: absolute; top: 0; left: 0; right: 0; height: 112px;
+  padding: 0 68px;
   display: flex; align-items: center; justify-content: space-between;
-  background: rgba(6, 28, 52, 0.72);
-  border-bottom: 4px solid #f5b700;
+  background: #0b4373;
+  border-bottom: 6px solid #ffd60a;
+  box-shadow: 0 6px 22px rgba(6,36,66,0.22);
 }
-
-.brand {
-  display: flex; align-items: center; gap: 18px;
-}
+.brand { display: flex; align-items: center; gap: 18px; }
 .logo-mark {
-  width: 56px; height: 56px; border-radius: 14px;
-  background: linear-gradient(135deg, #ffcc00 0%, #f59e0b 55%, #dc2626 100%);
+  width: 60px; height: 60px; border-radius: 14px;
+  background: linear-gradient(135deg, #ffd60a 0%, #f59e0b 60%, #d90429 100%);
   display: flex; align-items: center; justify-content: center;
-  font-size: 28px; font-weight: 900; color: #062442;
-  box-shadow: 0 6px 20px rgba(245,183,0,0.35);
+  font-size: 30px; font-weight: 900; color: #062442;
 }
-.brand-text .en { font-size: 32px; font-weight: 900; letter-spacing: -0.5px; color: #ffffff; line-height: 1.1; }
-.brand-text .en span { color: #f5b700; }
-.brand-text .kn { font-size: 18px; font-weight: 600; color: #cfe3f8; }
-
-.live-pill {
-  background: #d92d20;
-  color: #fff;
-  padding: 12px 26px;
-  border-radius: 999px;
-  font-size: 22px; font-weight: 800;
-  letter-spacing: 0.6px;
-  box-shadow: 0 6px 18px rgba(217,45,32,0.45);
+.logo-img {
+  width: 64px; height: 64px; border-radius: 14px;
+  object-fit: cover; border: 3px solid #ffd60a;
+  background: #ffffff;
+  box-shadow: 0 4px 14px rgba(0,0,0,0.28);
 }
 
+/* BRAND INTRO SLIDE */
+.intro-wrap {
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  text-align: center; height: 100%;
+}
+.intro-logo-ring {
+  width: 240px; height: 240px; border-radius: 44px;
+  padding: 12px;
+  background: linear-gradient(135deg, #ffd60a 0%, #f59e0b 45%, #d90429 100%);
+  box-shadow: 0 24px 60px rgba(0,0,0,0.5), 0 0 0 14px rgba(255,214,10,0.18);
+  margin-bottom: 34px;
+  display: flex; align-items: center; justify-content: center;
+}
+.intro-logo-img {
+  width: 100%; height: 100%; border-radius: 34px;
+  object-fit: cover; background: #ffffff;
+}
+.intro-pill {
+  background: #d90429; color: #ffffff;
+  font-size: 26px; font-weight: 900; letter-spacing: 2px;
+  padding: 10px 30px; border-radius: 999px;
+  border: 3px solid #ffffff;
+  margin-bottom: 22px;
+}
+.intro-title {
+  font-size: 86px; font-weight: 900; color: #ffffff; line-height: 1.08;
+  text-shadow: 0 8px 24px rgba(0,0,0,0.45);
+}
+.intro-title span { color: #ffd60a; }
+.intro-kn {
+  font-size: 46px; font-weight: 800; color: #dbeafe; margin-top: 10px;
+}
+.intro-tag {
+  font-size: 32px; font-weight: 700; color: #fde68a; margin-top: 22px;
+}
+.intro-cta-bar {
+  display: flex; align-items: center; gap: 22px; margin-top: 38px;
+}
+.eng-pill {
+  display: inline-flex; align-items: center; gap: 10px;
+  padding: 14px 28px; border-radius: 999px;
+  font-size: 28px; font-weight: 900;
+  box-shadow: 0 10px 24px rgba(0,0,0,0.3);
+}
+.eng-like { background: #2563eb; color: #ffffff; border: 3px solid #ffffff; }
+.eng-sub { background: #d90429; color: #ffffff; border: 3px solid #ffffff; }
+.eng-bell { background: #ffd60a; color: #062442; border: 3px solid #062442; }
+.eng-share { background: #16a34a; color: #ffffff; border: 3px solid #ffffff; }
+.typing-caret {
+  display: inline-block; width: 6px; height: 0.9em;
+  background: #ffd60a; margin-left: 8px; vertical-align: middle;
+}
+.footer-actions {
+  display: flex; align-items: center; gap: 12px; flex-shrink: 0;
+}
+.mini-btn {
+  padding: 8px 16px; border-radius: 999px;
+  font-size: 19px; font-weight: 900;
+  display: inline-flex; align-items: center; gap: 6px;
+}
+.mini-like { background: #eff6ff; color: #1d4ed8; border: 2px solid #93c5fd; }
+.mini-sub { background: #d90429; color: #ffffff; }
+.mini-bell { background: #fef9c3; color: #854d0e; border: 2px solid #facc15; }
+.brand-text .en { font-size: 34px; font-weight: 900; color: #ffffff; line-height: 1.08; }
+.brand-text .en span { color: #ffd60a; }
+.brand-text .kn { font-size: 19px; font-weight: 600; color: #dbeafe; }
+
+.top-right { display: flex; align-items: center; gap: 16px; }
+.deadline-chip {
+  background: #ffd60a; color: #062442;
+  padding: 12px 26px; border-radius: 14px;
+  font-size: 24px; font-weight: 900;
+  border: 3px solid #ffffff;
+  box-shadow: 0 4px 14px rgba(0,0,0,0.22);
+}
+.alert-pill {
+  background: #d90429; color: #fff;
+  padding: 12px 22px; border-radius: 999px;
+  font-size: 21px; font-weight: 800;
+}
+
+/* Main Body Area */
 .main {
   position: absolute;
-  top: 128px; bottom: 132px; left: 72px; right: 72px;
+  top: 136px; bottom: 138px; left: 68px; right: 68px;
   display: flex; flex-direction: column; justify-content: center;
 }
 
 .section-header {
-  display: flex; align-items: center; gap: 22px; margin-bottom: 34px;
+  display: flex; align-items: center; gap: 22px; margin-bottom: 26px;
 }
 .sec-num {
-  width: 72px; height: 72px; border-radius: 18px;
-  background: #f5b700; color: #062442;
+  width: 68px; height: 68px; border-radius: 16px;
+  background: #d90429; color: #ffffff;
   font-size: 32px; font-weight: 900;
-  display: flex; align-items: center; justify-content: center;
-  flex-shrink: 0;
+  display: flex; align-items: center; justify-content: center; flex-shrink: 0;
 }
-.sec-title { font-size: 48px; font-weight: 900; line-height: 1.2; color: #fff; }
-.sec-sub { font-size: 24px; font-weight: 600; color: #9ec5ea; margin-top: 4px; }
+.sec-title { font-size: 48px; font-weight: 900; color: #c2410c; line-height: 1.15; }
+.sec-sub { font-size: 23px; font-weight: 700; color: #475569; margin-top: 2px; }
 
-/* Bottom caption + progress bar */
+/* Persistent White Lower-Third Bar (Udyoga Bindu clarity!) */
 .footer {
-  position: absolute; bottom: 0; left: 0; right: 0; height: 108px;
-  background: rgba(4, 18, 34, 0.9);
-  border-top: 2px solid rgba(245, 183, 0, 0.45);
-  padding: 0 72px;
-  display: flex; align-items: center; justify-content: space-between; gap: 28px;
+  position: absolute; bottom: 0; left: 0; right: 0; height: 118px;
+  background: #ffffff;
+  border-top: 4px solid #0b4373;
+  padding: 0 68px;
+  display: flex; align-items: center; justify-content: space-between; gap: 24px;
+  box-shadow: 0 -6px 24px rgba(6,36,66,0.14);
 }
 .caption-text {
-  font-size: 28px; font-weight: 700; color: #f8fafc;
+  font-size: 32px; font-weight: 900; color: #062442;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 .site-badge {
-  background: #f5b700; color: #062442;
-  padding: 10px 22px; border-radius: 12px;
-  font-size: 22px; font-weight: 900; flex-shrink: 0;
+  background: #0b4373; color: #ffd60a;
+  padding: 12px 24px; border-radius: 999px;
+  font-size: 22px; font-weight: 800; flex-shrink: 0;
 }
 .progress-track {
-  position: absolute; bottom: 0; left: 0; right: 0; height: 8px;
-  background: rgba(255,255,255,0.14);
+  position: absolute; bottom: 0; left: 0; right: 0; height: 10px;
+  background: #cbd5e1;
 }
 .progress-fill {
-  height: 100%; background: linear-gradient(90deg, #f5b700, #ff4d4d);
+  height: 100%; background: linear-gradient(90deg, #d90429, #ffd60a);
 }
 
-/* Hero slide */
-.hero-kicker {
-  display: inline-block; align-self: flex-start;
-  background: rgba(245,183,0,0.18); border: 2px solid #f5b700;
-  color: #ffd84d; padding: 10px 24px; border-radius: 999px;
-  font-size: 24px; font-weight: 800; margin-bottom: 28px;
+/* HERO SLIDE (2-tier stacked bold banners) */
+.hero-banner-red {
+  background: #d90429; border: 5px solid #ffffff;
+  border-radius: 22px; padding: 26px 42px;
+  text-align: center;
+  box-shadow: 0 14px 36px rgba(0,0,0,0.35);
+  margin-bottom: 20px;
 }
-.hero-headline {
-  font-size: 76px; font-weight: 900; line-height: 1.18;
-  color: #ffffff; text-shadow: 0 6px 24px rgba(0,0,0,0.35);
-  margin-bottom: 22px;
+.hero-banner-red .kicker {
+  font-size: 24px; font-weight: 800; color: #ffe4e6; letter-spacing: 0.8px; margin-bottom: 8px;
 }
-.hero-sub {
-  font-size: 36px; font-weight: 600; line-height: 1.38;
-  color: #dbeafe; max-width: 1620px; margin-bottom: 52px;
+.hero-banner-red h1 {
+  font-size: 70px; font-weight: 900; color: #ffffff; line-height: 1.15;
+}
+.hero-banner-yellow {
+  background: #ffd60a; border: 5px solid #062442;
+  border-radius: 18px; padding: 18px 36px;
+  text-align: center; color: #062442;
+  font-size: 40px; font-weight: 900; line-height: 1.2;
+  margin-bottom: 40px;
+  box-shadow: 0 10px 26px rgba(0,0,0,0.25);
 }
 .badge-row {
-  display: grid; grid-template-columns: repeat(3, 1fr); gap: 30px;
-}
-.hero-badge {
-  border-radius: 24px; padding: 30px 32px;
-  background: #ffffff; color: #062442;
-  border-left: 12px solid #f5b700;
-  box-shadow: 0 18px 40px rgba(0,0,0,0.28);
-}
-.hero-badge.blue { border-left-color: #2563eb; }
-.hero-badge.red { border-left-color: #d92d20; background: #fff5f5; }
-.hero-badge .lbl { font-size: 24px; font-weight: 700; color: #475569; margin-bottom: 10px; }
-.hero-badge .val { font-size: 40px; font-weight: 900; color: #062442; line-height: 1.2; }
-.hero-badge.red .val { color: #b42318; }
-
-/* Overview 2x3 grid */
-.grid-6 {
   display: grid; grid-template-columns: repeat(3, 1fr); gap: 28px;
 }
-.card {
-  background: #ffffff; color: #0f172a;
-  border-radius: 24px; padding: 34px 36px;
-  border-top: 8px solid #0b4373;
-  box-shadow: 0 16px 36px rgba(0,0,0,0.24);
-  min-height: 220px;
-  display: flex; flex-direction: column; justify-content: center;
+.hero-badge {
+  border-radius: 22px; padding: 28px 32px;
+  background: #ffffff; color: #062442;
+  border-top: 10px solid #ffd60a;
+  box-shadow: 0 14px 32px rgba(0,0,0,0.25);
 }
-.card:nth-child(2) { border-top-color: #f5b700; }
-.card:nth-child(3) { border-top-color: #12b76a; }
-.card:nth-child(4) { border-top-color: #2563eb; }
-.card:nth-child(5) { border-top-color: #7c3aed; }
-.card:nth-child(6) { border-top-color: #d92d20; }
-.card .lbl { font-size: 24px; font-weight: 700; color: #475569; margin-bottom: 14px; }
-.card .val { font-size: 36px; font-weight: 900; color: #062442; line-height: 1.28; }
+.hero-badge.blue { border-top-color: #2563eb; }
+.hero-badge.red { border-top-color: #d90429; background: #fff5f5; }
+.hero-badge .lbl { font-size: 23px; font-weight: 700; color: #475569; margin-bottom: 8px; }
+.hero-badge .val { font-size: 38px; font-weight: 900; color: #062442; line-height: 1.2; }
+.hero-badge.red .val { color: #b42318; }
 
-/* Dates & Age split layout */
-.split-2 {
-  display: grid; grid-template-columns: 1fr 1.15fr; gap: 38px;
+/* OVERVIEW: Crisp 2-Column Bordered Table (UdyogaDeepa clarity without phone clutter!) */
+.job-table {
+  width: 100%; border-collapse: separate; border-spacing: 0;
+  border-radius: 22px; overflow: hidden;
+  border: 3px solid #cbd5e1;
+  box-shadow: 0 14px 32px rgba(15,23,42,0.08);
 }
+.job-table th {
+  width: 34%; background: #e2e8f0; color: #0f172a;
+  font-size: 29px; font-weight: 900;
+  padding: 24px 34px; text-align: left;
+  border-bottom: 2px solid #cbd5e1; border-right: 2px solid #cbd5e1;
+}
+.job-table td {
+  background: #ffffff; color: #0b4373;
+  font-size: 32px; font-weight: 800;
+  padding: 24px 38px;
+  border-bottom: 2px solid #cbd5e1;
+}
+.job-table tr:nth-child(even) td { background: #f8fafc; }
+.job-table tr:nth-child(2) td { background: #fef9c3; color: #854d0e; }
+.job-table tr:last-child th, .job-table tr:last-child td { border-bottom: none; }
+
+/* DATES & AGE split layout */
+.split-2 { display: grid; grid-template-columns: 1fr 1.15fr; gap: 34px; }
 .panel {
-  background: rgba(255,255,255,0.97); color: #062442;
-  border-radius: 28px; padding: 38px 40px;
-  box-shadow: 0 18px 42px rgba(0,0,0,0.28);
+  background: #ffffff; border: 3px solid #cbd5e1;
+  border-radius: 24px; padding: 34px 38px;
+  box-shadow: 0 12px 28px rgba(15,23,42,0.08);
 }
 .timeline-item {
-  padding: 24px 28px; border-radius: 18px;
+  padding: 22px 28px; border-radius: 16px;
   background: #f1f5f9; border-left: 10px solid #0b4373;
-  margin-bottom: 22px;
+  margin-bottom: 20px;
 }
 .timeline-item:last-child { margin-bottom: 0; }
 .timeline-item.urgent {
-  background: #fee4e2; border-left-color: #d92d20;
+  background: #fee4e2; border-left-color: #d90429;
 }
-.timeline-item .lbl { font-size: 24px; font-weight: 700; color: #475569; margin-bottom: 8px; }
+.timeline-item .lbl { font-size: 24px; font-weight: 700; color: #475569; margin-bottom: 6px; }
 .timeline-item.urgent .lbl { color: #912018; }
 .timeline-item .val { font-size: 40px; font-weight: 900; color: #062442; }
 .timeline-item.urgent .val { color: #b42318; }
 
-.hl-item {
-  display: flex; flex-direction: column;
-  padding: 20px 0; border-bottom: 2px solid #e2e8f0;
-}
+.hl-item { padding: 18px 0; border-bottom: 2px solid #e2e8f0; }
 .hl-item:last-child { border-bottom: none; padding-bottom: 0; }
-.hl-item .lbl { font-size: 23px; font-weight: 700; color: #475569; margin-bottom: 6px; }
-.hl-item .val { font-size: 32px; font-weight: 800; color: #0b4373; line-height: 1.25; }
+.hl-item .lbl { font-size: 22px; font-weight: 700; color: #475569; margin-bottom: 6px; }
+.hl-item .val { font-size: 32px; font-weight: 900; color: #0b4373; line-height: 1.24; }
 
-/* Steps list */
-.steps-wrap { display: flex; flex-direction: column; gap: 20px; }
+/* APPLY STEPS + Framed Mockup Red-Box CTA */
+.apply-grid { display: grid; grid-template-columns: 1.25fr 0.9fr; gap: 34px; align-items: stretch; }
+.steps-wrap { display: flex; flex-direction: column; gap: 16px; justify-content: center; }
 .step-row {
-  background: #ffffff; color: #062442;
-  border-radius: 20px; padding: 24px 32px;
-  display: flex; align-items: center; gap: 26px;
-  box-shadow: 0 12px 28px rgba(0,0,0,0.22);
+  background: #ffffff; border: 2px solid #cbd5e1;
+  border-radius: 18px; padding: 20px 26px;
+  display: flex; align-items: center; gap: 22px;
 }
 .step-idx {
-  width: 56px; height: 56px; border-radius: 16px;
-  background: #0b4373; color: #f5b700;
-  font-size: 30px; font-weight: 900;
+  width: 52px; height: 52px; border-radius: 14px;
+  background: #0b4373; color: #ffd60a;
+  font-size: 28px; font-weight: 900;
   display: flex; align-items: center; justify-content: center; flex-shrink: 0;
 }
-.step-text { font-size: 30px; font-weight: 700; line-height: 1.32; color: #0f172a; }
-.link-bar {
-  margin-top: 26px; background: #f5b700; color: #062442;
-  border-radius: 18px; padding: 20px 30px;
-  font-size: 28px; font-weight: 900; text-align: center;
-}
+.step-text { font-size: 27px; font-weight: 700; line-height: 1.28; color: #0f172a; }
 
-/* Outro */
-.outro-box {
-  text-align: center; display: flex; flex-direction: column; align-items: center;
+.mockup {
+  background: #ffffff; border: 4px solid #0b4373; border-radius: 24px;
+  overflow: hidden; display: flex; flex-direction: column;
+  box-shadow: 0 18px 36px rgba(6,36,66,0.16);
 }
-.outro-title { font-size: 68px; font-weight: 900; color: #ffffff; margin-bottom: 22px; }
+.mockup-bar {
+  background: #0b4373; color: #ffffff; padding: 16px 22px;
+  font-size: 21px; font-weight: 700; display: flex; align-items: center; gap: 10px;
+}
+.dot { width: 12px; height: 12px; border-radius: 50%; background: #ffd60a; }
+.mockup-body { padding: 30px; flex: 1; display: flex; flex-direction: column; justify-content: center; gap: 22px; }
+.mock-title { font-size: 28px; font-weight: 900; color: #062442; text-align: center; }
+.red-box-cta {
+  border: 6px dashed #d90429; background: #fff5f5;
+  border-radius: 18px; padding: 22px; text-align: center;
+}
+.btn-apply {
+  display: inline-block; width: 100%;
+  background: #12b76a; color: #ffffff;
+  font-size: 30px; font-weight: 900; padding: 18px 24px; border-radius: 14px;
+  margin-bottom: 14px;
+}
+.btn-pdf {
+  display: inline-block; width: 100%;
+  background: #0b4373; color: #ffd60a;
+  font-size: 26px; font-weight: 800; padding: 14px 20px; border-radius: 12px;
+}
+.mock-note { font-size: 21px; font-weight: 800; color: #b42318; text-align: center; }
+
+/* OUTRO */
+.outro-box { text-align: center; display: flex; flex-direction: column; align-items: center; }
+.outro-title { font-size: 66px; font-weight: 900; color: #ffffff; margin-bottom: 22px; }
 .outro-cta {
-  background: #d92d20; color: #ffffff;
+  background: #d90429; color: #ffffff; border: 4px solid #ffffff;
   font-size: 44px; font-weight: 900;
-  padding: 22px 58px; border-radius: 999px;
-  box-shadow: 0 14px 36px rgba(217,45,32,0.5);
-  margin-bottom: 38px;
+  padding: 20px 58px; border-radius: 999px;
+  margin-bottom: 36px;
 }
-.outro-points {
-  display: flex; flex-direction: column; gap: 18px; margin-bottom: 38px;
-}
+.outro-points { display: flex; flex-direction: column; gap: 16px; margin-bottom: 36px; }
 .outro-pt {
-  background: rgba(255,255,255,0.12); border: 2px solid rgba(255,255,255,0.22);
-  padding: 18px 42px; border-radius: 18px;
+  background: rgba(255,255,255,0.14); border: 2px solid rgba(255,255,255,0.28);
+  padding: 16px 40px; border-radius: 16px;
   font-size: 32px; font-weight: 700; color: #f8fafc;
 }
 .outro-site {
-  background: #f5b700; color: #062442;
+  background: #ffd60a; color: #062442;
   font-size: 38px; font-weight: 900;
-  padding: 18px 50px; border-radius: 18px;
+  padding: 18px 48px; border-radius: 999px;
 }
 """
 
 
-def _shell(body_html: str, caption: str, slide_index: int, total_slides: int) -> str:
+def _shell(
+    body_html: str,
+    caption: str,
+    slide_index: int,
+    total_slides: int,
+    deadline_text: str,
+    dark: bool = False,
+) -> str:
     pct = int(((slide_index + 1) / max(total_slides, 1)) * 100)
+    cls = "dark" if dark else ""
     return f"""<!DOCTYPE html>
 <html lang="kn">
 <head>
 <meta charset="UTF-8">
 <style>{BASE_CSS}</style>
 </head>
-<body>
+<body class="{cls}">
   <div class="bg-pattern"></div>
   <header class="topbar">
     <div class="brand">
-      <div class="logo-mark">KJ</div>
+      {_logo_html()}
       <div class="brand-text">
         <div class="en">Karnataka <span>Jobs Hub</span></div>
         <div class="kn">{_esc(config.CHANNEL_BRAND_KN)}</div>
       </div>
     </div>
-    <div class="live-pill">JOB ALERT 2026</div>
+    <div class="top-right">
+      <div class="deadline-chip">📅 {_esc(deadline_text[:28])}</div>
+      <div class="alert-pill">JOB ALERT 2026</div>
+    </div>
   </header>
   <main class="main">{body_html}</main>
   <footer class="footer">
-    <div class="caption-text">{_esc(caption)}</div>
-    <div class="site-badge">{_esc(config.SITE_DISPLAY)}</div>
+    <div class="caption-text">{_esc(caption)}<span class="typing-caret"></span></div>
+    <div class="footer-actions">
+      <span class="mini-btn mini-like">👍 LIKE</span>
+      <span class="mini-btn mini-sub">▶ SUBSCRIBE</span>
+      <span class="mini-btn mini-bell">🔔</span>
+      <div class="site-badge">🌐 {_esc(config.SITE_DISPLAY)}</div>
+    </div>
   </footer>
   <div class="progress-track"><div class="progress-fill" style="width:{pct}%"></div></div>
 </body>
 </html>"""
 
 
-def render_slide_html(slide: Dict, slide_index: int, total_slides: int) -> str:
+def render_slide_html(slide: Dict, slide_index: int, total_slides: int, deadline_text: str = "") -> str:
     t = slide["type"]
+    dark = t in ("intro", "hero", "outro")
+
+    if t == "intro":
+        logo_el = _logo_html("intro-logo-img", "logo-mark")
+        return f"""<!DOCTYPE html>
+<html lang="kn">
+<head>
+<meta charset="UTF-8">
+<style>{BASE_CSS}</style>
+</head>
+<body class="dark">
+  <div class="bg-pattern"></div>
+  <div class="intro-wrap">
+    <div class="intro-logo-ring">{logo_el}</div>
+    <div class="intro-pill">OFFICIAL JOB ALERT • 2026</div>
+    <div class="intro-title">Karnataka <span>Jobs Hub</span></div>
+    <div class="intro-kn">{_esc(slide.get("brand_kn", config.CHANNEL_BRAND_KN))}</div>
+    <div class="intro-tag">{_esc(slide.get("tagline", ""))}</div>
+    <div class="intro-cta-bar">
+      <span class="eng-pill eng-like">👍 LIKE</span>
+      <span class="eng-pill eng-sub">▶ SUBSCRIBE</span>
+      <span class="eng-pill eng-bell">🔔 BELL ICON</span>
+      <span class="eng-pill eng-share">↗ SHARE</span>
+    </div>
+  </div>
+  <div class="progress-track"><div class="progress-fill" style="width:10%"></div></div>
+</body>
+</html>"""
+
     if t == "hero":
         badges_html = "".join(
             f'<div class="hero-badge {b["tone"]}">'
@@ -287,15 +463,15 @@ def render_slide_html(slide: Dict, slide_index: int, total_slides: int) -> str:
             for b in slide["badges"]
         )
         body = (
-            f'<div class="hero-kicker">{_esc(slide["kicker"])}</div>'
-            f'<h1 class="hero-headline">{_esc(slide["headline"])}</h1>'
-            f'<p class="hero-sub">{_esc(slide["subheadline"])}</p>'
+            f'<div class="hero-banner-red">'
+            f'<div class="kicker">{_esc(slide["kicker"])}</div>'
+            f'<h1>{_esc(slide["headline"])}</h1></div>'
+            f'<div class="hero-banner-yellow">{_esc(slide["subheadline"])}</div>'
             f'<div class="badge-row">{badges_html}</div>'
         )
     elif t == "overview":
-        cards_html = "".join(
-            f'<div class="card"><div class="lbl">{_esc(c["label"])}</div>'
-            f'<div class="val">{_esc(c["value"])}</div></div>'
+        rows_html = "".join(
+            f'<tr><th>{_esc(c["label"])}</th><td>{_esc(c["value"])}</td></tr>'
             for c in slide["cards"]
         )
         body = (
@@ -303,7 +479,7 @@ def render_slide_html(slide: Dict, slide_index: int, total_slides: int) -> str:
             f'<div class="sec-num">{_esc(slide["section_num"])}</div>'
             f'<div><div class="sec-title">{_esc(slide["title"])}</div>'
             f'<div class="sec-sub">{_esc(slide["subtitle"])}</div></div></div>'
-            f'<div class="grid-6">{cards_html}</div>'
+            f'<table class="job-table">{rows_html}</table>'
         )
     elif t == "dates_age":
         tl_html = "".join(
@@ -336,8 +512,18 @@ def render_slide_html(slide: Dict, slide_index: int, total_slides: int) -> str:
             f'<div class="sec-num">{_esc(slide["section_num"])}</div>'
             f'<div><div class="sec-title">{_esc(slide["title"])}</div>'
             f'<div class="sec-sub">{_esc(slide["subtitle"])}</div></div></div>'
+            f'<div class="apply-grid">'
             f'<div class="steps-wrap">{steps_html}</div>'
-            f'<div class="link-bar">Apply Link: {_esc(slide["official_link"])}</div>'
+            f'<div class="mockup">'
+            f'<div class="mockup-bar"><span class="dot"></span><span>{_esc(config.SITE_DISPLAY)}</span></div>'
+            f'<div class="mockup-body">'
+            f'<div class="mock-title">ಅಧಿಕೃತ ಲಿಂಕ್‌ಗಳು ಡಿಸ್ಕ್ರಿಪ್ಶನ್‌ನಲ್ಲಿ</div>'
+            f'<div class="red-box-cta">'
+            f'<div class="btn-apply">APPLY ONLINE ↗</div>'
+            f'<div class="btn-pdf">📄 Official Notification PDF</div>'
+            f'</div>'
+            f'<div class="mock-note">⬇ ಕೆಳಗಿನ ಲಿಂಕ್ ಕ್ಲಿಕ್ ಮಾಡಿ</div>'
+            f'</div></div></div>'
         )
     else:
         pts_html = "".join(
@@ -345,18 +531,26 @@ def render_slide_html(slide: Dict, slide_index: int, total_slides: int) -> str:
         )
         body = (
             f'<div class="outro-box">'
+            f'<div class="intro-logo-ring" style="width:150px;height:150px;border-radius:30px;margin-bottom:20px;">{_logo_html("intro-logo-img", "logo-mark")}</div>'
             f'<div class="outro-title">{_esc(slide["headline"])}</div>'
-            f'<div class="outro-cta">{_esc(slide["cta_sub"])}</div>'
+            f'<div class="intro-cta-bar" style="margin-top:0;margin-bottom:28px;">'
+            f'<span class="eng-pill eng-like">👍 LIKE</span>'
+            f'<span class="eng-pill eng-sub">▶ SUBSCRIBE</span>'
+            f'<span class="eng-pill eng-bell">🔔 ಬೆಲ್ ಐಕಾನ್ ಒತ್ತಿ</span>'
+            f'<span class="eng-pill eng-share">↗ SHARE</span>'
+            f'</div>'
             f'<div class="outro-points">{pts_html}</div>'
             f'<div class="outro-site">🌐 {_esc(slide["website"])}</div>'
             f'</div>'
         )
 
-    return _shell(body, slide.get("caption", ""), slide_index, total_slides)
+    return _shell(body, slide.get("caption", ""), slide_index, total_slides, deadline_text or "2026", dark=dark)
 
 
 def render_thumbnail_html(org: str, vacancies: str, qualification: str, last_date: str) -> str:
-    """High-CTR 1280x720 YouTube thumbnail HTML (bold Kannada + English contrast)."""
+    """High-CTR 1280x720 Thumbnail (3-zone grid: Red/White + Yellow/Black stacked banners
+    + Vacancy & Last Date pills + bottom-center site pill).
+    """
     return f"""<!DOCTYPE html>
 <html lang="kn">
 <head>
@@ -367,62 +561,82 @@ def render_thumbnail_html(org: str, vacancies: str, qualification: str, last_dat
 body {{
   width: 1280px; height: 720px; overflow: hidden;
   font-family: 'Noto Sans Kannada', 'Inter', sans-serif;
-  background: linear-gradient(135deg, #062442 0%, #0b4373 55%, #102a43 100%);
-  position: relative; padding: 44px 52px; color: #fff;
+  background: radial-gradient(circle at 80% 80%, #175c96 0%, #0b4373 50%, #062442 100%);
+  position: relative;
   display: flex; flex-direction: column; justify-content: space-between;
 }}
-.top-strip {{
-  display: flex; justify-content: space-between; align-items: center;
-}}
-.alert-tag {{
-  background: #d92d20; color: #fff;
-  font-size: 36px; font-weight: 900; padding: 14px 32px;
-  border-radius: 16px; border: 4px solid #fff;
+/* Top 2-tier full-width stacked banners (Udyoga Bindu CTR winner!) */
+.banner-red {{
+  background: #d90429;
+  border-bottom: 6px solid #ffffff;
+  padding: 28px 36px;
+  text-align: center;
   box-shadow: 0 8px 24px rgba(0,0,0,0.45);
 }}
-.brand-chip {{
-  background: #f5b700; color: #062442;
-  font-size: 28px; font-weight: 900; padding: 12px 26px; border-radius: 14px;
+.banner-red h1 {{
+  font-size: 72px; font-weight: 900; color: #ffffff; line-height: 1.12;
+  text-shadow: 0 5px 14px rgba(0,0,0,0.55);
 }}
-.center {{
-  margin: 12px 0;
+.banner-yellow {{
+  background: #ffd60a;
+  border-bottom: 6px solid #062442;
+  padding: 20px 36px;
+  text-align: center;
 }}
-.org-title {{
-  font-size: 74px; font-weight: 900; line-height: 1.12;
-  color: #ffcc00; text-shadow: 0 6px 18px rgba(0,0,0,0.65);
-  margin-bottom: 14px;
+.banner-yellow p {{
+  font-size: 48px; font-weight: 900; color: #062442; line-height: 1.15;
 }}
-.sub-title {{
-  font-size: 56px; font-weight: 900; color: #ffffff;
-  text-shadow: 0 4px 14px rgba(0,0,0,0.55);
+/* Lower grid: Big Vacancy + Last Date Calendar pill (UdyogaDeepa scannability!) */
+.mid-grid {{
+  padding: 28px 54px 12px;
+  display: grid; grid-template-columns: 1fr 1fr; gap: 34px;
+  align-items: center; flex: 1;
 }}
-.bottom-bar {{
-  display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 20px;
+.stat-card {{
+  background: #ffffff; color: #062442;
+  border-radius: 26px; padding: 28px 30px; text-align: center;
+  border: 6px solid #ffd60a;
+  box-shadow: 0 14px 32px rgba(0,0,0,0.42);
 }}
-.pill {{
-  background: #ffffff; color: #062442; border-radius: 18px;
-  padding: 18px 22px; text-align: center;
-  border-bottom: 8px solid #f5b700;
+.stat-card.urgent {{
+  background: #fff1f2; border-color: #d90429;
 }}
-.pill.red {{ background: #fee4e2; border-bottom-color: #d92d20; }}
-.pill .l {{ font-size: 22px; font-weight: 800; color: #475569; }}
-.pill .v {{ font-size: 34px; font-weight: 900; color: #062442; margin-top: 4px; }}
-.pill.red .v {{ color: #b42318; }}
+.stat-card .l {{ font-size: 28px; font-weight: 800; color: #475569; margin-bottom: 8px; }}
+.stat-card.urgent .l {{ color: #9f1239; }}
+.stat-card .v {{ font-size: 52px; font-weight: 900; color: #062442; line-height: 1.1; }}
+.stat-card.urgent .v {{ color: #be123c; }}
+
+/* Bottom-center white globe pill */
+.bottom-strip {{
+  padding: 0 54px 28px;
+  display: flex; justify-content: center;
+}}
+.site-pill {{
+  background: #ffffff; color: #0b4373;
+  font-size: 28px; font-weight: 900;
+  padding: 10px 36px; border-radius: 999px;
+  box-shadow: 0 6px 18px rgba(0,0,0,0.35);
+}}
 </style>
 </head>
 <body>
-  <div class="top-strip">
-    <div class="alert-tag">🔥 ಸರ್ಕಾರಿ ಉದ್ಯೋಗ 2026</div>
-    <div class="brand-chip">Karnataka Jobs Hub</div>
+  <div>
+    <div class="banner-red"><h1>{_esc(org[:26])} ನೇಮಕಾತಿ 2026</h1></div>
+    <div class="banner-yellow"><p>{_esc(qualification[:22])} • ಆನ್‌ಲೈನ್ ಅರ್ಜಿ</p></div>
   </div>
-  <div class="center">
-    <div class="org-title">{_esc(org[:28])}</div>
-    <div class="sub-title">ಭರ್ಜರಿ ನೇಮಕಾತಿ — ಈಗಲೇ ಅರ್ಜಿ ಸಲ್ಲಿಸಿ!</div>
+  <div class="mid-grid">
+    <div class="stat-card">
+      <div class="l">ಒಟ್ಟು ಹುದ್ದೆಗಳು</div>
+      <div class="v">{_esc(vacancies[:16])}</div>
+    </div>
+    <div class="stat-card urgent">
+      <div class="l">📅 ಕೊನೆಯ ದಿನಾಂಕ</div>
+      <div class="v">{_esc(last_date[:16])}</div>
+    </div>
   </div>
-  <div class="bottom-bar">
-    <div class="pill"><div class="l">ಒಟ್ಟು ಹುದ್ದೆಗಳು</div><div class="v">{_esc(vacancies[:18])}</div></div>
-    <div class="pill"><div class="l">ವಿದ್ಯಾರ್ಹತೆ</div><div class="v">{_esc(qualification[:18])}</div></div>
-    <div class="pill red"><div class="l">ಕೊನೆಯ ದಿನಾಂಕ</div><div class="v">{_esc(last_date[:18])}</div></div>
+  <div class="bottom-strip" style="gap:20px;align-items:center;">
+    {_logo_html("logo-img", "logo-mark")}
+    <div class="site-pill">🌐 {_esc(config.SITE_DISPLAY)}</div>
   </div>
 </body>
 </html>"""

@@ -37,8 +37,14 @@ def build_youtube_metadata(article: JobArticle) -> Dict:
     year_m = re.search(r"202\d", article.title)
     year = year_m.group(0) if year_m else "2026"
 
-    # Match Udyoga Deepa / Udyoga Bindu SEO format: Kannada + English + Year
-    raw_title = f"{org} ನೇಮಕಾತಿ {year} |{vac_part} {_short(article.title, 48)} #KarnatakaJobs"
+    # Match Udyoga Bindu + UdyogaDeepa hybrid high-CTR title format
+    qual_short = _short(article.qualification, 20) if not _is_english_only_placeholder(article.qualification) else ""
+    if vac_num and qual_short:
+        raw_title = f"{qual_short} ಪಾಸಾದವರಿಗೆ {vac_num.group(0)} ಹುದ್ದೆಗಳು! | {org} ನೇಮಕಾತಿ {year} #KarnatakaJobs"
+    elif vac_num:
+        raw_title = f"{org} ನೇಮಕಾತಿ {year} | {vac_num.group(0)} ಹುದ್ದೆಗಳು | {_short(article.title, 38)} #KarnatakaJobs"
+    else:
+        raw_title = f"{org} ನೇಮಕಾತಿ {year} | {_short(article.title, 52)} #KarnatakaJobs"
     title = _short(raw_title, 98)
 
     hashtags = [
@@ -61,8 +67,11 @@ def build_youtube_metadata(article: JobArticle) -> Dict:
         [
             f"🔔 {article.title}",
             "",
-            f"ನಮಸ್ಕಾರ! {config.CHANNEL_BRAND} ({config.CHANNEL_BRAND_KN}) ಗೆ ಸ್ವಾಗತ.",
-            "ಈ ವಿಡಿಯೋದಲ್ಲಿ ಈ ನೇಮಕಾತಿಯ ಸಂಪೂರ್ಣ ಮಾಹಿತಿ — ಹುದ್ದೆಗಳು, ವಿದ್ಯಾರ್ಹತೆ, ವಯೋಮಿತಿ, ಕೊನೆಯ ದಿನಾಂಕ ಮತ್ತು ಅರ್ಜಿ ಸಲ್ಲಿಸುವ ವಿಧಾನವನ್ನು ಸುಲಭವಾಗಿ ತಿಳಿಸಲಾಗಿದೆ.",
+            "🔗 ಅಧಿಕೃತ ಲಿಂಕ್‌ಗಳು (Above the Fold):",
+            f"• Official Notification PDF: {article.notification_link}",
+            f"• Apply Online Link: {article.apply_link}",
+            f"• ಪೂರ್ಣ ಮಾಹಿತಿ (Article): {article.url}",
+            f"• ಇನ್ನಷ್ಟು ಉದ್ಯೋಗ ಮಾಹಿತಿ: {config.SITE_URL}",
             "",
             "📌 ಪ್ರಮುಖ ವಿವರಗಳು (Quick Overview):",
             f"• ಸಂಸ್ಥೆ / ಇಲಾಖೆ: {article.organization}",
@@ -79,14 +88,9 @@ def build_youtube_metadata(article: JobArticle) -> Dict:
             f"• ಅರ್ಜಿ ಪ್ರಾರಂಭ: {article.start_date}",
             f"• ಕೊನೆಯ ದಿನಾಂಕ: {article.last_date}",
             "",
-            "🔗 ಅಧಿಕೃತ ಲಿಂಕ್‌ಗಳು & ಸಂಪೂರ್ಣ ಆರ್ಟಿಕಲ್:",
-            f"• ಪೂರ್ಣ ಮಾಹಿತಿ (Article): {article.url}",
-            f"• Apply Online / Official Notice: {article.apply_link}",
-            f"• ಇನ್ನಷ್ಟು ಉದ್ಯೋಗ ಮಾಹಿತಿ: {config.SITE_URL}",
-            "",
             "⚠️ ಸೂಚನೆ (Disclaimer): ಅರ್ಜಿ ಸಲ್ಲಿಸುವ ಮೊದಲು ಅಧಿಕೃತ ಅಧಿಸೂಚನೆ (Official Notification PDF) ಅನ್ನು ಕಡ್ಡಾಯವಾಗಿ ಓದಿ ಖಚಿತಪಡಿಸಿಕೊಳ್ಳಿ.",
             "",
-            " ".join(hashtags[:6]),
+            " ".join(hashtags[:5]),
         ]
     )
 
@@ -95,13 +99,16 @@ def build_youtube_metadata(article: JobArticle) -> Dict:
         f"Karnataka govt jobs {year}",
         "Udyoga mahiti Kannada",
         "Karnataka jobs hub",
+        "Kannada job alert",
+        "government jobs Kannada",
+        "sarkari udyoga Karnataka",
+        "daily job alert Kannada",
+        "latest jobs Karnataka",
         f"{org} recruitment {year}",
         f"{org} jobs",
         article.category,
-        "Kannada job alert",
-        "government jobs Kannada",
-        "latest jobs Karnataka",
         "sslc puc degree jobs",
+        "Karnataka udyoga mahiti",
     ]
     if vac_num:
         tags.append(f"{org} {vac_num.group(0)} posts")
@@ -165,6 +172,15 @@ def build_slides_and_narration(article: JobArticle) -> List[Dict]:
     ]
 
     slides: List[Dict] = [
+        {
+            "type": "intro",
+            "brand_en": config.CHANNEL_BRAND,
+            "brand_kn": config.CHANNEL_BRAND_KN,
+            "tagline": "ಪ್ರತಿದಿನ ನಿಖರ ಕರ್ನಾಟಕ & ಕೇಂದ್ರ ಸರ್ಕಾರಿ ಉದ್ಯೋಗ ಮಾಹಿತಿ",
+            "website": config.SITE_DISPLAY,
+            "narration": "",
+            "caption": f"{config.CHANNEL_BRAND} • Official Job Alert",
+        },
         {
             "type": "hero",
             "kicker": f"{article.category.upper()}  •  {article.location.upper()}",
