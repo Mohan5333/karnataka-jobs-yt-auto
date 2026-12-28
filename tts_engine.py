@@ -25,6 +25,54 @@ import requests
 
 import config
 
+_GEMINI_QUOTA_EXHAUSTED = False
+_MMS_MODEL = None
+_MMS_TOKENIZER = None
+
+
+def _get_mms_kannada():
+    global _MMS_MODEL, _MMS_TOKENIZER
+    if _MMS_MODEL is None or _MMS_TOKENIZER is None:
+        from transformers import AutoTokenizer, VitsModel
+        model_id = "facebook/mms-tts-kan"
+        print(f"[tts:mms] Loading open-source Kannada VITS model ({model_id})...")
+        _MMS_TOKENIZER = AutoTokenizer.from_pretrained(model_id)
+        _MMS_MODEL = VitsModel.from_pretrained(model_id)
+        _MMS_MODEL.eval()
+    return _MMS_MODEL, _MMS_TOKENIZER
+
+
+def _synthesize_mms_kannada(text: str, out_base: Path) -> Path:
+    import numpy as np
+    import torch
+
+    model, tokenizer = _get_mms_kannada()
+    sr = int(getattr(model.config, "sampling_rate", 16000))
+    # Split into natural sentences for cleaner prosody and pause pacing
+    sentences = [s.strip() for s in re.split(r"[।\.\!\?\n]+", text) if s.strip()]
+    if not sentences:
+        sentences = [text.strip() or "ನಮಸ್ಕಾರ"]
+
+    pause = np.zeros(int(sr * 0.16), dtype=np.float32)
+    chunks = []
+    for sent in sentences:
+        inputs = tokenizer(sent, return_tensors="pt")
+        with torch.no_grad():
+            wav = model(**inputs).waveform.squeeze().cpu().numpy().astype(np.float32)
+        if wav.size > 0:
+            chunks.append(wav)
+            chunks.append(pause)
+
+    audio = np.concatenate(chunks) if chunks else np.zeros(int(sr * 0.5), dtype=np.float32)
+    peak = float(np.max(np.abs(audio))) if audio.size else 1.0
+    if peak > 0.98:
+        audio = audio * (0.95 / peak)
+    pcm = (np.clip(audio, -1.0, 1.0) * 32767.0).astype("<i2").tobytes()
+
+    out_path = out_base.with_suffix(".wav")
+    _write_pcm_as_wav(pcm, out_path, sample_rate=sr, channels=1)
+    return out_path
+
 
 def resolve_provider() -> str:
     requested = (config.TTS_PROVIDER or "auto").strip().lower()
@@ -76,52 +124,57 @@ def _synthesize_gemini(text: str, out_base: Path, voice_seed: str = "") -> tuple
 
     last_err = ""
     data = None
-    for voice_name in voices_to_try:
-        # IMPORTANT: gemini-3.8-flash-tts reads contents.parts[].text VERBATIM!
-        payload = {
-            "contents": [{"role": "user", "parts": [{"text": text}]}],
-            "generationConfig": {
-                "responseModalities": ["AUDIO"],
-                "speechConfig": {
-                    "voiceConfig": {
-                        "prebuiltVoiceConfig": {"voiceName": voice_name}
-                    }
+    global _GEMINI_QUOTA_EXHAUSTED
+    if not _GEMINI_QUOTA_EXHAUSTED:
+        for voice_name in voices_to_try:
+            # IMPORTANT: gemini-3.8-flash-tts reads contents.parts[].text VERBATIM!
+            payload = {
+                "contents": [{"role": "user", "parts": [{"text": text}]}],
+                "generationConfig": {
+                    "responseModalities": ["AUDIO"],
+                    "speechConfig": {
+                        "voiceConfig": {
+                            "prebuiltVoiceConfig": {"voiceName": voice_name}
+                        }
+                    },
                 },
-            },
-        }
-        models = [config.GEMINI_TTS_MODEL]
-        if voice_name == fb_voice and getattr(config, "GEMINI_TTS_FALLBACK_MODEL", ""):
-            models.append(config.GEMINI_TTS_FALLBACK_MODEL)
-        for model_name in models:
-            url = f"https://generativelanguage.googleapis.com/v1beta/models/{model_name}:generateContent"
-            for attempt in range(2):
-                resp = requests.post(url, json=payload, headers=headers, timeout=60)
-                if resp.status_code == 200:
-                    data = resp.json()
-                    print(f"[tts:gemini] Used model={model_name}, voice={voice_name}")
+            }
+            models = [config.GEMINI_TTS_MODEL]
+            if voice_name == fb_voice and getattr(config, "GEMINI_TTS_FALLBACK_MODEL", ""):
+                models.append(config.GEMINI_TTS_FALLBACK_MODEL)
+            for model_name in models:
+                url = f"https://generativelanguage.googleapis.com/v1beta/models/{model_name}:generateContent"
+                for attempt in range(2):
+                    resp = requests.post(url, json=payload, headers=headers, timeout=60)
+                    if resp.status_code == 200:
+                        data = resp.json()
+                        print(f"[tts:gemini] Used model={model_name}, voice={voice_name}")
+                        break
+                    last_err = f"{model_name}/{voice_name} -> {resp.status_code}: {resp.text[:180]}"
+                    print(f"[tts:gemini] Attempt {attempt + 1} failed ({last_err})")
+                    if resp.status_code == 429 and attempt == 0:
+                        time.sleep(10)
+                        continue
                     break
-                last_err = f"{model_name}/{voice_name} -> {resp.status_code}: {resp.text[:180]}"
-                print(f"[tts:gemini] Attempt {attempt + 1} failed ({last_err})")
-                if resp.status_code == 429 and attempt == 0:
-                    time.sleep(25)
-                    continue
-                break
+                if data is not None:
+                    break
             if data is not None:
                 break
-        if data is not None:
-            break
 
     if data is None:
+        if "429" in last_err:
+            _GEMINI_QUOTA_EXHAUSTED = True
         if config.SARVAM_API_KEY:
             print(f"[tts:gemini] Falling back to natural Sarvam AI TTS ({last_err})")
             return _synthesize_sarvam(text, out_base), False
-        raise RuntimeError(f"Gemini natural TTS rate-limited/failed (refusing robotic edge-tts fallback): {last_err}")
+        print(f"[tts:gemini] Quota/API unavailable ({last_err or 'cached 429'}); falling back to open-source Kannada MMS-TTS (facebook/mms-tts-kan).")
+        return _synthesize_mms_kannada(text, out_base), False
 
     parts = data.get("candidates", [{}])[0].get("content", {}).get("parts", [])
     inline = next((p["inlineData"] for p in parts if "inlineData" in p), None)
     if not inline:
-        print("[tts:gemini] Empty audio payload; falling back to edge-tts.")
-        return _synthesize_edge(text, out_base), False
+        print("[tts:gemini] Empty audio payload; falling back to open-source Kannada MMS-TTS.")
+        return _synthesize_mms_kannada(text, out_base), False
 
     mime = inline.get("mimeType", "audio/l16; rate=24000; channels=1")
     raw_audio = base64.b64decode(inline["data"])
@@ -228,6 +281,8 @@ def synthesize_speech(text: str, out_base: Path, voice_seed: str = "", force_pro
         return _synthesize_elevenlabs(text, out_base)
     if provider == "sarvam":
         return _synthesize_sarvam(text, out_base)
+    if provider == "mms":
+        return _synthesize_mms_kannada(text, out_base)
     if provider == "edge":
         return _synthesize_edge(text, out_base)
     raise ValueError(f"Unsupported TTS_PROVIDER: {provider}")
