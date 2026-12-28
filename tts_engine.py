@@ -56,12 +56,23 @@ def _synthesize_mms_kannada(text: str, out_base: Path) -> Path:
     pause = np.zeros(int(sr * 0.16), dtype=np.float32)
     chunks = []
     for sent in sentences:
-        inputs = tokenizer(sent, return_tensors="pt")
-        with torch.no_grad():
-            wav = model(**inputs).waveform.squeeze().cpu().numpy().astype(np.float32)
-        if wav.size > 0:
-            chunks.append(wav)
-            chunks.append(pause)
+        # Strip non-Kannada/non-space chars so MMS VITS never gets empty/invalid tokens
+        cleaned = re.sub(r"[^\u0C80-\u0CFF\s,]", " ", sent)
+        cleaned = re.sub(r"\s+", " ", cleaned).strip()
+        if len(cleaned) < 2:
+            continue
+        inputs = tokenizer(cleaned, return_tensors="pt")
+        if inputs["input_ids"].shape[-1] < 2:
+            continue
+        try:
+            with torch.no_grad():
+                wav = model(**inputs).waveform.squeeze().cpu().numpy().astype(np.float32)
+            if wav.size > 0:
+                chunks.append(wav)
+                chunks.append(pause)
+        except Exception as exc:
+            print(f"[tts:mms] Skipping unpronounceable fragment ({exc})")
+            continue
 
     audio = np.concatenate(chunks) if chunks else np.zeros(int(sr * 0.5), dtype=np.float32)
     peak = float(np.max(np.abs(audio))) if audio.size else 1.0
