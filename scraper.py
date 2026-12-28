@@ -338,14 +338,19 @@ def _fetch_pdf_text(url: str, max_chars: int = 6000) -> tuple[bool, str]:
 
 
 def _compute_data_score(article: JobArticle) -> int:
-    """Score how rich & actionable a job notification is (skip empty opinion/news articles)."""
+    """Score how rich & actionable a job vacancy notification is (strictly today's job vacancies only)."""
     low = f"{article.title} {article.slug}".lower()
-    # Skip non-recruitment court/opinion/roundup news articles
+    # Skip non-vacancy, upcoming, test/quiz, admit card, result, syllabus, and court/news articles
     skip_phrases = (
         "challenges", "may lose", "relief for", "annual 2026", "top jobs this week",
         "exam analysis", "difficulty level", "good attempts", "court order", "olympic medal",
+        "upcoming", "mock test", "practice test", "daily quiz", "quiz",
+        "admit card", "hall ticket", "intimation slip", "answer key",
+        "syllabus", "cut off", "cutoff", "merit list", "result",
     )
     if any(p in low for p in skip_phrases):
+        return -10
+    if not re.search(r"\d+", article.vacancies or ""):
         return -10
     score = 0
     if re.search(r"\d+", article.vacancies or ""):
@@ -364,7 +369,7 @@ def _compute_data_score(article: JobArticle) -> int:
         score += 2
     if article.apply_link and "karnatakajobshub" not in article.apply_link:
         score += 2
-    if any(k in low for k in ("recruitment", "vacancy", "vacancies", "notification", "apply online", "posts", "admit card", "intimation slip", "result")):
+    if any(k in low for k in ("recruitment", "vacancy", "vacancies", "notification", "apply online", "posts")):
         score += 3
     return score
 

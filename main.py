@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Dict
 
@@ -40,10 +40,12 @@ def main() -> None:
     links = fetch_latest_article_links(limit=25)
     print(f"[main] Found {len(links)} article links on homepage.")
 
-    # Pick newest, richest, verified job notifications first (skip empty news/opinion pieces)
+    # Pick today's newest, richest, verified job vacancy notifications ONLY (skip upcoming/test/news/older posts)
+    ist_tz = timezone(timedelta(hours=5, minutes=30))
+    today_ist = datetime.now(ist_tz).strftime("%Y-%m-%d")
     candidates = [item for item in links if item["canon_url"] not in uploaded_urls]
     parsed_candidates = []
-    for item in candidates[:12]:
+    for item in candidates[:20]:
         if item.get("category", "").lower() in config.SKIP_CATEGORIES:
             continue
         try:
@@ -54,6 +56,9 @@ def main() -> None:
             )
         except Exception as exc:
             print(f"[main] Failed parsing {item['url']}: {exc}")
+            continue
+        if art.posted_date and art.posted_date[:10] != today_ist:
+            print(f"[main] Skipping non-today article ({art.posted_date[:10]} != {today_ist}): {art.title[:70]}")
             continue
         if art.content_hash in seen_hashes:
             print(f"[main] Skipping duplicate recruitment: {art.title}")
@@ -69,9 +74,9 @@ def main() -> None:
             save_state(state_path, state)
             continue
         if art.data_score < 2:
-            print(f"[main] Skipping low-data/news article (score={art.data_score}): {art.title[:70]}")
+            print(f"[main] Skipping non-vacancy/low-data article (score={art.data_score}): {art.title[:70]}")
             continue
-        print(f"[main] Candidate score={art.data_score} pdf={art.notification_is_pdf} title={art.title[:72]}")
+        print(f"[main] Candidate score={art.data_score} pdf={art.notification_is_pdf} date={art.posted_date[:10]} title={art.title[:72]}")
         parsed_candidates.append(art)
 
     # Sort highest-quality recruitment/PDF notifications first
