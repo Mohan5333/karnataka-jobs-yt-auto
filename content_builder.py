@@ -10,7 +10,9 @@ from __future__ import annotations
 import json
 import re
 from typing import Dict, List
+from urllib.parse import quote_plus, unquote
 
+from bs4 import BeautifulSoup
 import requests
 
 import config
@@ -184,59 +186,113 @@ def _is_placeholder(val: str) -> bool:
     )
 
 
-def _enrich_facts_via_gemini_search(article: JobArticle) -> JobArticle:
-    """When the scraped article page has placeholder fields ('Check Notification'),
-    use free-tier Gemini + Google Search grounding to fetch real exact dates, age limit,
-    age relaxation, salary, and fee from official recruitment sources.
+def _research_external_websites(article: JobArticle) -> str:
+    """Visit external official/job websites (via DuckDuckGo HTML search) to analyze and
+    collect verified details (salary, age limit, eligibility, selection, dates) without API quotas.
     """
-    if not config.GEMINI_API_KEY:
-        return article
-
-    needs_enrichment = any(
-        _is_placeholder(x)
-        for x in (article.age_limit, article.salary, article.last_date, article.qualification)
-    )
-    if not needs_enrichment:
-        return article
-
-    url = (
-        f"https://generativelanguage.googleapis.com/v1beta/models/"
-        f"{config.GEMINI_TEXT_MODEL}:generateContent"
-    )
-    prompt = (
-        f"Search official government/recruitment sources for this exact job notification:\n"
-        f"Title: {article.title}\n"
-        f"Organization: {article.organization}\n\n"
-        "Extract ONLY verified, factual details (do NOT guess). Return a concise plain-text summary with:\n"
-        "- Exact Vacancies\n"
-        "- Exact Qualification\n"
-        "- Exact Pay Scale / Salary\n"
-        "- Exact Age Limit and SC/ST/OBC/Cat-1/PwD Age Relaxation\n"
-        "- Exact Start Date, Last Date, Exam Date\n"
-        "- Exact Application Fee (General/OBC and SC/ST/PwD)\n"
-        "- Exact Selection Process and Required Documents\n"
-    )
-    payload = {
-        "contents": [{"role": "user", "parts": [{"text": prompt}]}],
-        "tools": [{"google_search": {}}],
-        "generationConfig": {"temperature": 0.1},
+    query = f"{article.organization or ''} {article.title}".strip()
+    if not query:
+        return ""
+    headers = {
+        "User-Agent": (
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+            "(KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36"
+        )
     }
-    headers = {"x-goog-api-key": config.GEMINI_API_KEY, "Content-Type": "application/json"}
+    urls: List[str] = []
     try:
-        resp = requests.post(url, json=payload, headers=headers, timeout=35)
-        if resp.status_code == 200:
-            parts = resp.json().get("candidates", [{}])[0].get("content", {}).get("parts", [])
-            grounded_txt = " ".join(p.get("text", "") for p in parts if isinstance(p, dict)).strip()
-            if grounded_txt:
-                article.body_text = (
-                    f"[VERIFIED WEB SEARCH FACTS]\n{grounded_txt[:2800]}\n\n"
-                    f"[ARTICLE PAGE]\n{(article.body_text or '')[:1800]}"
-                )
-                print(f"[script:search] Enriched missing fields via Gemini Google Search ({len(grounded_txt)} chars).")
-        else:
-            print(f"[script:search] Skipped ({resp.status_code}): {resp.text[:160]}")
+        search_url = f"https://html.duckduckgo.com/html/?q={quote_plus(query)}"
+        r = requests.get(search_url, headers=headers, timeout=15)
+        if r.status_code == 200:
+            soup = BeautifulSoup(r.text, "html.parser")
+            for a in soup.select("a.result__a"):
+                href = a.get("href", "")
+                if "uddg=" in href:
+                    m = re.search(r"uddg=([^&]+)", href)
+                    if m:
+                        href = unquote(m.group(1))
+                if not href.startswith("http"):
+                    continue
+                low = href.lower()
+                if "karnatakajobshub" in low or "youtube.com" in low or "facebook.com" in low:
+                    continue
+                if href not in urls:
+                    urls.append(href)
+                if len(urls) >= 3:
+                    break
     except Exception as exc:
-        print(f"[script:search] Grounding skipped ({exc})")
+        print(f"[script:web] Search skipped ({exc})")
+        return ""
+
+    snippets: List[str] = []
+    for ext_url in urls:
+        try:
+            resp = requests.get(ext_url, headers=headers, timeout=12)
+            if resp.status_code != 200 or "text/html" not in resp.headers.get("content-type", "").lower():
+                continue
+            page = BeautifulSoup(resp.text, "html.parser")
+            for tag in page(["script", "style", "nav", "footer", "header", "aside"]):
+                tag.decompose()
+            text = re.sub(r"\s+", " ", page.get_text(" ", strip=True)).strip()
+            if len(text) >= 200:
+                snippets.append(f"Source ({ext_url[:70]}): {text[:1200]}")
+                print(f"[script:web] Analyzed external site: {ext_url[:75]} ({len(text)} chars)")
+        except Exception:
+            continue
+    return "\n".join(snippets)
+
+
+def _enrich_facts_via_gemini_search(article: JobArticle) -> JobArticle:
+    """Always visit external websites to cross-check & collect job details, and also use
+    free-tier Gemini + Google Search grounding when quota is available.
+    """
+    ext_facts = _research_external_websites(article)
+    grounded_txt = ""
+
+    if config.GEMINI_API_KEY:
+        url = (
+            f"https://generativelanguage.googleapis.com/v1beta/models/"
+            f"{config.GEMINI_TEXT_MODEL}:generateContent"
+        )
+        prompt = (
+            f"Search official government/recruitment sources for this exact job notification:\n"
+            f"Title: {article.title}\n"
+            f"Organization: {article.organization}\n\n"
+            "Extract ONLY verified, factual details (do NOT guess). Return a concise plain-text summary with:\n"
+            "- Exact Vacancies\n"
+            "- Exact Qualification\n"
+            "- Exact Pay Scale / Salary\n"
+            "- Exact Age Limit and SC/ST/OBC/Cat-1/PwD Age Relaxation\n"
+            "- Exact Start Date, Last Date, Exam Date\n"
+            "- Exact Application Fee (General/OBC and SC/ST/PwD)\n"
+            "- Exact Selection Process and Required Documents\n"
+        )
+        payload = {
+            "contents": [{"role": "user", "parts": [{"text": prompt}]}],
+            "tools": [{"google_search": {}}],
+            "generationConfig": {"temperature": 0.1},
+        }
+        headers = {"x-goog-api-key": config.GEMINI_API_KEY, "Content-Type": "application/json"}
+        try:
+            resp = requests.post(url, json=payload, headers=headers, timeout=35)
+            if resp.status_code == 200:
+                parts = resp.json().get("candidates", [{}])[0].get("content", {}).get("parts", [])
+                grounded_txt = " ".join(p.get("text", "") for p in parts if isinstance(p, dict)).strip()
+                if grounded_txt:
+                    print(f"[script:search] Enriched missing fields via Gemini Google Search ({len(grounded_txt)} chars).")
+            else:
+                print(f"[script:search] Skipped ({resp.status_code}): {resp.text[:160]}")
+        except Exception as exc:
+            print(f"[script:search] Grounding skipped ({exc})")
+
+    combined_parts = []
+    if grounded_txt:
+        combined_parts.append(f"[VERIFIED WEB SEARCH FACTS]\n{grounded_txt[:2200]}")
+    if ext_facts:
+        combined_parts.append(f"[EXTERNAL WEBSITE RESEARCH]\n{ext_facts[:2400]}")
+    if combined_parts:
+        combined_parts.append(f"[ARTICLE PAGE]\n{(article.body_text or '')[:1600]}")
+        article.body_text = "\n\n".join(combined_parts)
     return article
 
 
