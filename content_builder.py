@@ -17,6 +17,7 @@ from bs4 import BeautifulSoup
 import requests
 
 import config
+from official_sources import count_verified_facts, research_and_backfill
 from scraper import JobArticle
 
 # Spoken Kannada phonetic map so acronyms (like NTPC, RRB, NPTEL, KPSC, KGBV) are pronounced clearly!
@@ -188,59 +189,8 @@ def _is_placeholder(val: str) -> bool:
 
 
 def _research_external_websites(article: JobArticle) -> str:
-    """Visit external official/job websites (via DuckDuckGo HTML search) to analyze and
-    collect verified details (salary, age limit, eligibility, selection, dates) without API quotas.
-    """
-    query = f"{article.organization or ''} {article.title}".strip()
-    if not query:
-        return ""
-    headers = {
-        "User-Agent": (
-            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
-            "(KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36"
-        )
-    }
-    urls: List[str] = []
-    try:
-        search_url = f"https://html.duckduckgo.com/html/?q={quote_plus(query)}"
-        r = requests.get(search_url, headers=headers, timeout=15)
-        if r.status_code == 200:
-            soup = BeautifulSoup(r.text, "html.parser")
-            for a in soup.select("a.result__a"):
-                href = a.get("href", "")
-                if "uddg=" in href:
-                    m = re.search(r"uddg=([^&]+)", href)
-                    if m:
-                        href = unquote(m.group(1))
-                if not href.startswith("http"):
-                    continue
-                low = href.lower()
-                if "karnatakajobshub" in low or "youtube.com" in low or "facebook.com" in low:
-                    continue
-                if href not in urls:
-                    urls.append(href)
-                if len(urls) >= 3:
-                    break
-    except Exception as exc:
-        print(f"[script:web] Search skipped ({exc})")
-        return ""
-
-    snippets: List[str] = []
-    for ext_url in urls:
-        try:
-            resp = requests.get(ext_url, headers=headers, timeout=12)
-            if resp.status_code != 200 or "text/html" not in resp.headers.get("content-type", "").lower():
-                continue
-            page = BeautifulSoup(resp.text, "html.parser")
-            for tag in page(["script", "style", "nav", "footer", "header", "aside"]):
-                tag.decompose()
-            text = re.sub(r"\s+", " ", page.get_text(" ", strip=True)).strip()
-            if len(text) >= 200:
-                snippets.append(f"Source ({ext_url[:70]}): {text[:1200]}")
-                print(f"[script:web] Analyzed external site: {ext_url[:75]} ({len(text)} chars)")
-        except Exception:
-            continue
-    return "\n".join(snippets)
+    """Delegate directly to official_sources (official PDFs + Bing RSS + DDG Lite + regex backfill)."""
+    return research_and_backfill(article)
 
 
 def _enrich_facts_via_gemini_search(article: JobArticle) -> JobArticle:
@@ -355,12 +305,13 @@ def _adapt_video_with_gemini(article: JobArticle, slides: List[Dict], kind_kn: s
         "   - Spell acronyms phonetically in Kannada (e.g. NTPC -> ಎನ್ ಟಿ ಪಿ ಸಿ, KSFES -> ಕೆ ಎಸ್ ಎಫ್ ಇ ಎಸ್, KGBV -> ಕೆ ಜಿ ಬಿ ವಿ, "
         "RRB -> ಆರ್ ಆರ್ ಬಿ, SSC -> ಎಸ್ ಎಸ್ ಸಿ, PDF -> ಪಿ ಡಿ ಎಫ್, CBT -> ಸಿ ಬಿ ಟಿ, OBC -> ಒ ಬಿ ಸಿ, SC -> ಎಸ್ ಸಿ, ST -> ಎಸ್ ಟಿ, KEA -> ಕೆ ಇ ಎ, NABARD -> ನಬಾರ್ಡ್).\n"
         "   - NO English words like 'online', 'salary', 'location', 'disclaimer', 'apply', 'subscribe', 'like', 'share' in narration.\n"
-        "2. SINGLE CRISP GREETING & NO REPETITIVE 'CHECK NOTIFICATION' FILLER:\n"
+        "2. SINGLE CRISP GREETING & STRICTLY NO REPETITIVE 'WEBSITE NODI / NOTIFICATION NODI':\n"
         "   - Start slide 2 (hero) with ONLY ONE natural greeting (NEVER say 'ನಮಸ್ಕಾರ ಕರ್ನಾಟಕ! ನಮಸ್ಕಾರ ವೀಕ್ಷಕರೇ' twice!).\n"
-        "   - DO NOT repeat 'ಅಧಿಕೃತ ನೋಟಿಫಿಕೇಶನ್ ನೋಡಿ' or 'ಅಧಿಕೃತ ವೆಬ್‌ಸೈಟ್ ನೋಡಿ' on every slide! Give viewers real exact facts extracted from the article/PDF.\n"
-        "   - Mention ONLY ONCE near the end (outro/apply) that dates or rules may change/extend so viewers should double-check the official link before applying.\n"
+        "   - BANNED REPETITION: NEVER write 'ಅಧಿಕೃತ ವೆಬ್‌ಸೈಟ್ ನೋಡಿ', 'ಅಧಿಕೃತ ನೋಟಿಫಿಕೇಶನ್ ನೋಡಿ', 'ಪೋರ್ಟಲ್ ಪರಿಶೀಲಿಸಿ', or 'ನಮೂದಿಸಿಲ್ಲ' across multiple slides!\n"
+        "   - Give viewers EVERY concrete number & detail from `official_pdf_text` and `full_article_text`: exact posts, exact qualification, exact age limit & SC/ST/OBC/Cat-1 relaxation, exact pay scale/level, exact category-wise fee & refund rule, exact selection stages (CBT/PET/DV/Medical), and exact start/last dates!\n"
+        "   - Mention checking the official link in the description ONLY ONCE (in the final apply/outro slide).\n"
         "   - If `has_verified_pdf` is true, refer to the official PDF link below. If false, refer to the official portal link below (NEVER claim a PDF link exists if `has_verified_pdf` is false!).\n"
-        "   - Invite viewers warmly to join the Telegram/WhatsApp channel in the description for instant alerts (sound like a real human creator, not a robot!).\n"
+        "   - Invite viewers warmly to join the Telegram/WhatsApp channel in the description for instant alerts (sound like a real human anchor, not a robot!).\n"
         "3. Slide 1 (`disclaimer`) narration: a SHORT, natural 1-sentence Kannada disclaimer (max 16 words) that will play while the disclaimer text types onto screen.\n"
         "4. FACTUAL ACCURACY: Extract exact facts from `official_pdf_text` / `full_article_text` / `title`. NEVER invent numbers, dates, fees, or salaries. If a field is truly absent in ALL text, briefly state that it isn't specified yet rather than repeating boilerplate.\n"
         "5. Return ONLY a valid JSON object with these exact keys:\n"
@@ -676,27 +627,38 @@ def build_slides_and_narration(article: JobArticle) -> tuple[List[Dict], Dict]:
     vac_speech = (
         f"ಒಟ್ಟು {vac_kn} ಖಾಲಿ ಇವೆ."
         if not _is_placeholder(article.vacancies) and kind_kn == "ನೇಮಕಾತಿ"
-        else "ಸಂಪೂರ್ಣ ಹುದ್ದೆ ಅಥವಾ ಪರೀಕ್ಷಾ ವಿವರಗಳಿಗೆ ಡಿಸ್ಕ್ರಿಪ್ಶನ್‌ನಲ್ಲಿರುವ ಅಧಿಕೃತ ಪಿ ಡಿ ಎಫ್ ಪರಿಶೀಲಿಸಿ."
+        else ""
     )
     qual_speech = (
         f"ಈ ಹುದ್ದೆಗಳಿಗೆ {qual_kn} ವಿದ್ಯಾರ್ಹತೆ ಹೊಂದಿರುವವರು ಅರ್ಜಿ ಸಲ್ಲಿಸಬಹುದು."
         if not _is_placeholder(article.qualification)
-        else "ವಿದ್ಯಾರ್ಹತೆ ವಿವರಗಳಿಗಾಗಿ ಡಿಸ್ಕ್ರಿಪ್ಶನ್‌ನಲ್ಲಿರುವ ಅಧಿಕೃತ ಅಧಿಸೂಚನೆ ನೋಡಿ."
+        else ""
     )
     salary_speech = (
-        f"ವೇತನ ಶ್ರೇಣಿ {salary_kn}."
+        f"ಆಯ್ಕೆಯಾದ ಅಭ್ಯರ್ಥಿಗಳಿಗೆ ವೇತನ ಶ್ರೇಣಿ {salary_kn} ಹಾಗೂ ಭತ್ಯೆಗಳು ಲಭ್ಯವಿರುತ್ತವೆ."
         if not _is_placeholder(article.salary)
-        else "ಈ ಹುದ್ದೆಯ ವೇತನ ವಿವರವನ್ನು ಅಧಿಕೃತ ಅಧಿಸೂಚನೆಯಲ್ಲಿ ಪ್ರತ್ಯೇಕವಾಗಿ ನಮೂದಿಸಿಲ್ಲ, ಆದ್ದರಿಂದ ಅರ್ಜಿ ಸಲ್ಲಿಸುವ ಮುನ್ನ ಅಧಿಕೃತ ಪಿ ಡಿ ಎಫ್ ಪರಿಶೀಲಿಸಿ."
+        else ""
     )
     date_speech = (
         f"ಅರ್ಜಿ ಸಲ್ಲಿಸಲು ಕೊನೆಯ ದಿನಾಂಕ {ld_kn}."
         if not _is_placeholder(article.last_date)
-        else "ದಿನಾಂಕದ ನಿಖರ ವಿವರಗಳನ್ನು ಅಧಿಕೃತ ಅಧಿಸೂಚನೆಯಲ್ಲಿ ದೃಢಪಡಿಸಿಕೊಳ್ಳಿ."
+        else ""
     )
     age_speech = (
-        f"ವಯೋಮಿತಿ {age_kn} ಆಗಿದ್ದು, ಮೀಸಲಾತಿ ನಿಯಮಗಳ ಪ್ರಕಾರ ವಯೋಮಿತಿ ಸಡಿಲಿಕೆ ಲಭ್ಯವಿರುತ್ತದೆ."
+        f"ವಯೋಮಿತಿ {age_kn} ಆಗಿದ್ದು, ಮೀಸಲಾತಿ ನಿಯಮಗಳ ಪ್ರಕಾರ ಸಡಿಲಿಕೆ ಲಭ್ಯವಿರುತ್ತದೆ."
         if not _is_placeholder(article.age_limit)
-        else "ವಯೋಮಿತಿ ಹಾಗೂ ಮೀಸಲಾತಿ ಸಡಿಲಿಕೆ ನಿಯಮಗಳಿಗಾಗಿ ಅಧಿಕೃತ ಅಧಿಸೂಚನೆ ಗಮನಿಸಿ."
+        else ""
+    )
+    fee_speech_parts = []
+    if not _is_placeholder(article.application_fee_general):
+        fee_speech_parts.append(f"ಸಾಮಾನ್ಯ ಮತ್ತು ಒಬಿಸಿ ಅಭ್ಯರ್ಥಿಗಳಿಗೆ ಅರ್ಜಿ ಶುಲ್ಕ {_localize_to_kn_display(article.application_fee_general)}")
+    if not _is_placeholder(article.application_fee_reserved):
+        fee_speech_parts.append(f"ಎಸ್ ಸಿ, ಎಸ್ ಟಿ ಹಾಗೂ ಮೀಸಲಾತಿ ವರ್ಗದವರಿಗೆ {_localize_to_kn_display(article.application_fee_reserved)}")
+    fee_speech = (". ".join(fee_speech_parts) + ".") if fee_speech_parts else ""
+    sel_speech = (
+        f"ಆಯ್ಕೆ ವಿಧಾನ: {sel_kn}."
+        if not _is_placeholder(article.selection_process)
+        else ""
     )
 
     default_docs = (
@@ -827,10 +789,9 @@ def build_slides_and_narration(article: JobArticle) -> tuple[List[Dict], Dict]:
                 {"label": "ಎಸ್‌ಸಿ / ಎಸ್‌ಟಿ / ಪಿಡಬ್ಲ್ಯೂಡಿ ಶುಲ್ಕ", "value": _short(_localize_to_kn_display(article.application_fee_reserved), 34)},
             ],
             "narration": (
-                f"ಈಗ ಪ್ರಮುಖ ದಿನಾಂಕಗಳು ಮತ್ತು ವಯೋಮಿತಿಯ ಬಗ್ಗೆ ನೋಡೋಣ. "
-                f"{date_speech} {age_speech} "
-                f"ಆಯ್ಕೆ ವಿಧಾನ ಮತ್ತು ವರ್ಗವಾರು ಅರ್ಜಿ ಶುಲ್ಕದ ವಿವರಗಳು ನಿಮ್ಮ ಸ್ಕ್ರೀನ್ ಮೇಲೆ ಕಾಣಿಸುತ್ತಿವೆ."
-            ),
+                f"ಈಗ ಪ್ರಮುಖ ದಿನಾಂಕಗಳು, ವಯೋಮಿತಿ ಮತ್ತು ಶುಲ್ಕದ ವಿವರಗಳನ್ನು ನೋಡೋಣ. "
+                f"{date_speech} {age_speech} {sel_speech} {fee_speech}"
+            ).strip(),
             "caption": f"ಕೊನೆಯ ದಿನಾಂಕ: {ld_kn} | ವಯೋಮಿತಿ: {age_kn}",
         },
         {
@@ -884,4 +845,5 @@ def build_slides_and_narration(article: JobArticle) -> tuple[List[Dict], Dict]:
         if s.get("narration"):
             s["narration"] = _pronounce_acronyms(s["narration"])
     slides, thumb_kn = _adapt_video_with_gemini(article, slides, kind_kn)
+    print(f"[script:facts] Verified facts score={count_verified_facts(article)}/7 for {article.slug}")
     return slides, thumb_kn

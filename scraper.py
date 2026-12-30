@@ -110,9 +110,17 @@ def normalize_dedup_key(title: str, board: str = "", vacancies: str = "") -> str
 
 
 def _extract_vacancies_from_text(text: str) -> str:
-    m = re.search(r"\b(\d{1,6})\s*\+?\s*(?:vacanc(?:y|ies)|posts?|openings?|seats?|trainee|engineer|clerk|assistant|officer|constable|peon|worker|teacher|helper)\b", text, re.I)
-    if m:
-        return f"{m.group(1)} Posts"
+    # Matches "35,600 vacancies", "375 AE, JE", "143 Posts", "25 Trainee Engineer Posts"
+    patterns = [
+        r"\b(\d{1,3}(?:,\d{3})+|\d{1,6})\s*\+?\s*(?:vacanc(?:y|ies)|posts?|openings?|seats?|ae\b|je\b|trainee|engineer|clerk|assistant|officer|constable|peon|worker|teacher|helper)\b",
+        r"(?:for|of)\s+(\d{1,3}(?:,\d{3})+|\d{2,6})\s+[A-Za-z]",
+    ]
+    for pat in patterns:
+        m = re.search(pat, text, re.I)
+        if m:
+            raw_num = m.group(1)
+            if int(raw_num.replace(",", "")) >= 2:
+                return f"{raw_num} Posts"
     return ""
 
 
@@ -294,15 +302,16 @@ def _infer_location_from_title(title: str) -> str:
     return "Karnataka"
 
 
-def _fetch_pdf_text(url: str, max_chars: int = 6000) -> tuple[bool, str]:
-    """Verify if notification_link is a working PDF and extract text (fast 8s timeout, skip HTML portals)."""
+def _fetch_pdf_text(url: str, max_chars: int = 14000) -> tuple[bool, str]:
+    """Verify if notification_link is a working PDF and extract up to 12 pages / 14k chars."""
     if not url or not url.startswith("http"):
         return False, ""
     if not url.lower().split("?")[0].endswith(".pdf"):
         return False, ""
     try:
-        resp = requests.get(url, headers=HEADERS, timeout=8, stream=True)
+        resp = requests.get(url, headers=HEADERS, timeout=12, stream=True)
         if resp.status_code != 200:
+            resp.close()
             return False, ""
         ctype = (resp.headers.get("Content-Type") or "").lower()
         is_pdf = "pdf" in ctype or url.lower().split("?")[0].endswith(".pdf")
@@ -314,7 +323,7 @@ def _fetch_pdf_text(url: str, max_chars: int = 6000) -> tuple[bool, str]:
         for chunk in resp.iter_content(chunk_size=65536):
             chunks.append(chunk)
             total += len(chunk)
-            if total >= 6 * 1024 * 1024:
+            if total >= 8 * 1024 * 1024:
                 break
         resp.close()
         raw = b"".join(chunks)
@@ -322,7 +331,7 @@ def _fetch_pdf_text(url: str, max_chars: int = 6000) -> tuple[bool, str]:
             return raw.startswith(b"%PDF"), ""
         reader = PdfReader(io.BytesIO(raw))
         texts = []
-        for page in reader.pages[:6]:
+        for page in reader.pages[:12]:
             try:
                 t = page.extract_text() or ""
                 if t.strip():

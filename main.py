@@ -9,6 +9,7 @@ from typing import Dict
 
 import config
 from content_builder import build_slides_and_narration, build_youtube_metadata
+from official_sources import count_verified_facts, discover_live_recruitment_articles
 from scraper import fetch_latest_article_links, parse_article
 from video_builder import build_video
 from youtube_uploader import upload_video
@@ -36,61 +37,73 @@ def main() -> None:
     uploaded_urls = {item["url"] for item in state["uploaded"] if isinstance(item, dict)}
     seen_hashes = set(state["seen_hashes"])
 
-    print(
-        f"[main] Checking {config.SITE_URL} (DRY_RUN={config.DRY_RUN}, "
-        f"MAX={config.MAX_VIDEOS_PER_RUN}, MAX_AGE_DAYS={config.MAX_ARTICLE_AGE_DAYS})"
-    )
-    links = fetch_latest_article_links(limit=25)
-    print(f"[main] Found {len(links)} article links on homepage.")
-
-    # Pick recent (today first, up to MAX_ARTICLE_AGE_DAYS old) richest verified job vacancy notifications
     ist_tz = timezone(timedelta(hours=5, minutes=30))
     today_ist_dt = datetime.now(ist_tz).date()
     today_ist = today_ist_dt.strftime("%Y-%m-%d")
-    candidates = [item for item in links if item["canon_url"] not in uploaded_urls]
+
     parsed_candidates = []
-    for item in candidates[:20]:
-        if item.get("category", "").lower() in config.SKIP_CATEGORIES:
+    # 1. Always scan official govt portals + live search RSS directly for verified PDFs first!
+    print(
+        f"[main] Scanning official govt portals + search RSS "
+        f"(USE_SITE_TRIGGER={config.USE_SITE_SOURCE}, DRY_RUN={config.DRY_RUN}, "
+        f"MAX={config.MAX_VIDEOS_PER_RUN}, MIN_FACTS={config.MIN_VERIFIED_FACTS})"
+    )
+    direct_articles = discover_live_recruitment_articles(limit=10)
+    for art in direct_articles:
+        if art.url in uploaded_urls or art.content_hash in seen_hashes:
+            print(f"[main] Skipping already uploaded official recruitment: {art.title[:72]}")
             continue
-        try:
-            art = parse_article(
-                item["url"],
-                fallback_category=item.get("category", ""),
-                fallback_last_date=item.get("last_date", ""),
-            )
-        except Exception as exc:
-            print(f"[main] Failed parsing {item['url']}: {exc}")
-            continue
-        if art.posted_date:
-            try:
-                post_dt = datetime.strptime(art.posted_date[:10], "%Y-%m-%d").date()
-                age_days = (today_ist_dt - post_dt).days
-            except ValueError:
-                age_days = 0
-            if age_days > config.MAX_ARTICLE_AGE_DAYS or age_days < -1:
-                print(
-                    f"[main] Skipping stale article ({art.posted_date[:10]}, age={age_days}d > {config.MAX_ARTICLE_AGE_DAYS}d): "
-                    f"{art.title[:70]}"
-                )
-                continue
-        if art.content_hash in seen_hashes:
-            print(f"[main] Skipping duplicate recruitment: {art.title}")
-            uploaded_urls.add(art.url)
-            state["uploaded"].append(
-                {
-                    "url": art.url,
-                    "title": art.title,
-                    "skipped_duplicate": True,
-                    "timestamp": datetime.now(timezone.utc).isoformat(),
-                }
-            )
-            save_state(state_path, state)
-            continue
-        if art.data_score < 2:
-            print(f"[main] Skipping non-vacancy/low-data article (score={art.data_score}): {art.title[:70]}")
-            continue
-        print(f"[main] Candidate score={art.data_score} pdf={art.notification_is_pdf} date={art.posted_date[:10]} title={art.title[:72]}")
         parsed_candidates.append(art)
+
+    # 2. Optionally use karnatakajobshub.pages.dev ONLY as a fresh-job topic trigger
+    #    (every candidate is enriched from official PDFs/portals & must pass MIN_VERIFIED_FACTS!)
+    if config.USE_SITE_SOURCE:
+        print(f"[main] Checking {config.SITE_URL} as topic trigger (MAX_AGE_DAYS={config.MAX_ARTICLE_AGE_DAYS})...")
+        links = fetch_latest_article_links(limit=25)
+        print(f"[main] Found {len(links)} topic link(s) on sitemap/homepage.")
+        candidates = [item for item in links if item["canon_url"] not in uploaded_urls]
+        for item in candidates[:20]:
+            if item.get("category", "").lower() in config.SKIP_CATEGORIES:
+                continue
+            try:
+                art = parse_article(
+                    item["url"],
+                    fallback_category=item.get("category", ""),
+                    fallback_last_date=item.get("last_date", ""),
+                )
+            except Exception as exc:
+                print(f"[main] Failed parsing {item['url']}: {exc}")
+                continue
+            if art.posted_date:
+                try:
+                    post_dt = datetime.strptime(art.posted_date[:10], "%Y-%m-%d").date()
+                    age_days = (today_ist_dt - post_dt).days
+                except ValueError:
+                    age_days = 0
+                if age_days > config.MAX_ARTICLE_AGE_DAYS or age_days < -1:
+                    print(
+                        f"[main] Skipping stale topic ({art.posted_date[:10]}, age={age_days}d > {config.MAX_ARTICLE_AGE_DAYS}d): "
+                        f"{art.title[:70]}"
+                    )
+                    continue
+            if art.content_hash in seen_hashes:
+                print(f"[main] Skipping duplicate recruitment: {art.title}")
+                uploaded_urls.add(art.url)
+                state["uploaded"].append(
+                    {
+                        "url": art.url,
+                        "title": art.title,
+                        "skipped_duplicate": True,
+                        "timestamp": datetime.now(timezone.utc).isoformat(),
+                    }
+                )
+                save_state(state_path, state)
+                continue
+            if art.data_score < 2:
+                print(f"[main] Skipping non-vacancy/low-data topic (score={art.data_score}): {art.title[:70]}")
+                continue
+            print(f"[main] Trigger candidate score={art.data_score} pdf={art.notification_is_pdf} date={art.posted_date[:10]} title={art.title[:72]}")
+            parsed_candidates.append(art)
 
     # Prioritize today's articles first, then highest-quality verified PDF recruitment notifications
     parsed_candidates.sort(
@@ -106,7 +119,22 @@ def main() -> None:
 
         metadata = build_youtube_metadata(article)
         slides, thumb_kn = build_slides_and_narration(article)
+        # Strict quality gate: refuse to publish thin videos that lack real verified facts!
+        fact_count = count_verified_facts(article)
+        if fact_count < config.MIN_VERIFIED_FACTS:
+            print(
+                f"[main] Skipping low-detail article AFTER official/web research "
+                f"(verified_facts={fact_count}/7 < {config.MIN_VERIFIED_FACTS}): {article.title[:72]}"
+            )
+            continue
+        # Rebuild metadata AFTER official PDF/web backfill so description & title include real numbers!
+        metadata = build_youtube_metadata(article)
         job_dir = Path(config.OUTPUT_DIR) / article.slug[:60]
+
+        print(f"[main] VERIFIED QUALITY PASS ({fact_count}/7 facts, pdf={article.notification_is_pdf}): {article.title[:72]}")
+        for s in slides:
+            if s.get("narration"):
+                print(f"[script:line:{s['type']}] {s['narration'][:180]}")
 
         artifacts = build_video(article, slides, metadata, job_dir, thumb_kn=thumb_kn)
 

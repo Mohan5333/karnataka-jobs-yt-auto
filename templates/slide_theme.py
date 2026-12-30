@@ -523,10 +523,10 @@ def _shell(
     pct = int(((slide_index + 1) / max(total_slides, 1)) * 100)
     cls = "dark" if dark else ""
     themed_css = _apply_theme(BASE_CSS, theme or THEMES[0])
-    # Keep top-right yellow chip clean (never clip mid-word)
+    # Keep top-right yellow chip clean (never clip mid-word or spam "description nodi")
     chip_text = (deadline_text or "2026").strip()
-    if "ಶೀಘ್ರದಲ್ಲೇ" in chip_text or "ಲಭ್ಯ" in chip_text or len(chip_text) > 26:
-        chip_text = "ವಿವರಗಳಿಗೆ ಡಿಸ್ಕ್ರಿಪ್ಶನ್ ನೋಡಿ"
+    if "ಶೀಘ್ರದಲ್ಲೇ" in chip_text or "ಲಭ್ಯ" in chip_text or "ಲಿಂಕ್ ನೋಡಿ" in chip_text or len(chip_text) > 28:
+        chip_text = "ಉದ್ಯೋಗ ಮಾಹಿತಿ"
     return f"""<!DOCTYPE html>
 <html lang="kn">
 <head>
@@ -549,7 +549,7 @@ def _shell(
     </div>
   </header>
   <main class="main">{body_html}</main>
-  <div class="slide-disclaimer">⚠️ ಸೂಚನೆ: ಈ ಮಾಹಿತಿ ಕೇವಲ ಶೈಕ್ಷಣಿಕ ಉದ್ದೇಶಕ್ಕಾಗಿ. ಅರ್ಜಿ ಸಲ್ಲಿಸುವ ಮೊದಲು ಅಧಿಕೃತ ಅಧಿಸೂಚನೆ ಪಿಡಿಎಫ್ ಪರಿಶೀಲಿಸಿ.</div>
+  <div class="slide-disclaimer">ಶೈಕ್ಷಣಿಕ ಉದ್ದೇಶಕ್ಕಾಗಿ ಮಾತ್ರ • ಅಧಿಕೃತ ಮಾಹಿತಿ</div>
   <footer class="footer">
     <div class="caption-text">{_esc(caption)}<span class="typing-caret"></span></div>
     <div class="footer-actions">

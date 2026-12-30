@@ -2,7 +2,10 @@
 
 import os
 
-# Source website
+# Source mode: HYBRID by default (official govt portals + karnatakajobshub.pages.dev as TOPIC TRIGGER only!).
+# Actual script facts ALWAYS come from official .gov.in/.nic.in PDFs & verified web research (never thin site blurbs).
+# Set USE_SITE_SOURCE=0 to ignore SITE_URL completely and scan official portals + search RSS only.
+USE_SITE_SOURCE = os.getenv("USE_SITE_SOURCE", "1").strip().lower() in ("1", "true", "yes")
 SITE_URL = os.getenv("SITE_URL", "https://karnatakajobshub.pages.dev")
 SITE_DISPLAY = "karnatakajobshub.pages.dev"
 TELEGRAM_URL = os.getenv("TELEGRAM_URL", "").strip()
@@ -54,8 +57,10 @@ FPS = 30
 # remaining articles are automatically queued for the next hourly run.
 # MAX_ARTICLE_AGE_DAYS prevents silent 0-video runs across midnight UTC/IST boundaries
 # while still prioritizing today's highest-scoring PDF notifications first.
+# MIN_VERIFIED_FACTS prevents publishing thin/hollow videos that repeat "website nodi".
 MAX_VIDEOS_PER_RUN = int(os.getenv("MAX_VIDEOS_PER_RUN", "3"))
 MAX_ARTICLE_AGE_DAYS = int(os.getenv("MAX_ARTICLE_AGE_DAYS", "2"))
+MIN_VERIFIED_FACTS = int(os.getenv("MIN_VERIFIED_FACTS", "4"))
 REQUEST_TIMEOUT = 25
 
 # YouTube upload settings
