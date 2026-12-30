@@ -242,7 +242,6 @@ def _fetch_freejobalert_feed(max_items: int = 40) -> List[Dict[str, str]]:
     items: List[Dict[str, str]] = []
     for feed_url in (
         "https://www.freejobalert.com/feed/",
-        "https://www.freejobalert.com/karnataka-government-jobs/feed/",
     ):
         try:
             r = requests.get(feed_url, headers=HEADERS, timeout=12)
@@ -416,16 +415,17 @@ def _extract_regex_facts(text: str) -> Dict[str, str]:
     t = _clean(text)
     facts: Dict[str, str] = {}
 
-    # 1. Total Vacancies (handles commas like 35,600)
+    # 1. Total Vacancies (handles commas like 35,600; strictly rejects calendar years 2024-2030!)
     m_vac = re.search(
-        r"(?:total\s+)?(?:approx(?:imately)?\.?\s*)?(\d{1,3}(?:,\d{3})+|\d{2,6})\s*\+?\s*"
-        r"(?:vacanc(?:y|ies)|posts?|openings?|probationary\s+officers?|trainees?|engineers?|clerks?|assistants?|constables?|teachers?)",
+        r"(?:total\s+)?(?:approx(?:imately)?\.?\s*)?(\d{1,3}(?:,\d{3})+|\d{1,6})\s*\+?\s*"
+        r"(?:vacanc(?:y|ies)|posts?|openings?|probationary\s+officers?|trainees?|engineers?|clerks?|assistants?|constables?|teachers?)\b",
         t,
         re.I,
     )
     if m_vac:
         num = m_vac.group(1)
-        if int(num.replace(",", "")) >= 2:
+        num_int = int(num.replace(",", ""))
+        if num_int >= 1 and num_int not in range(2020, 2036):
             facts["vacancies"] = f"{num} Posts"
 
     # 2. Pay Scale / Salary (handles Level-1 ₹18,000, Rs. 35400 - 112400, etc.)
@@ -760,7 +760,16 @@ def discover_live_recruitment_articles(limit: int = 12) -> List:
             pdf_text=pdf_text,
         )
         fc = count_verified_facts(art)
-        art.data_score = fc * 3 + (6 if is_pdf else 0) + (4 if _is_official_url(art.official_website) else 0)
+        vac_digits = re.sub(r"\D+", "", art.vacancies or "")
+        vac_int = int(vac_digits) if vac_digits else 0
+        is_ka = any(k in f"{art.title} {art.location}".lower() for k in ("karnataka", "bengaluru", "bangalore", "mysuru", "kpsc", "kea", "ksp", "ksrtc", "bmtc", "bescom", "bel ", "hal "))
+        art.data_score = (
+            fc * 3
+            + (6 if is_pdf else 0)
+            + (4 if _is_official_url(art.official_website) else 0)
+            + (15 if is_ka else 0)
+            + (10 if vac_int >= 10 else 0)
+        )
         art.content_hash = normalize_dedup_key(art.title, art.organization, re.sub(r"\D+", "", art.vacancies))
         print(
             f"[official:cand] score={art.data_score} facts={fc}/7 pdf={is_pdf} "

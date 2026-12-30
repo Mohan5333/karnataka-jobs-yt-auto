@@ -119,7 +119,8 @@ def _extract_vacancies_from_text(text: str) -> str:
         m = re.search(pat, text, re.I)
         if m:
             raw_num = m.group(1)
-            if int(raw_num.replace(",", "")) >= 2:
+            val_int = int(raw_num.replace(",", ""))
+            if val_int >= 1 and val_int not in range(2020, 2036):
                 return f"{raw_num} Posts"
     return ""
 

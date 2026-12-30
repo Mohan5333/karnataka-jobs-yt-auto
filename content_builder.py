@@ -468,8 +468,10 @@ def _adapt_video_with_gemini(article: JobArticle, slides: List[Dict], kind_kn: s
         return slides, thumb_fallback
 
 
-def build_youtube_metadata(article: JobArticle) -> Dict:
-    """Create bilingual English + Kannada SEO metadata, clickable links & rich tags."""
+def build_youtube_metadata(article: JobArticle, thumb_kn: Dict | None = None) -> Dict:
+    """Create bilingual English + Kannada SEO metadata, clickable links & rich tags.
+    When `thumb_kn` from Gemini is passed, keeps title 100% consistent with spoken video!
+    """
     org = _smart_org(article)
     kind_kn = _detect_post_kind_kn(article)
     kind_en = {
@@ -482,13 +484,16 @@ def build_youtube_metadata(article: JobArticle) -> Dict:
     year_m = re.search(r"202\d", article.title)
     year = year_m.group(0) if year_m else str(datetime.now().year)
 
-    qual_short = _short(article.qualification, 20) if not _is_placeholder(article.qualification) else ""
-    if vac_num and qual_short and kind_kn == "ನೇಮಕಾತಿ":
-        raw_title = f"{qual_short} ಪಾಸಾದವರಿಗೆ {vac_num.group(0)} ಹುದ್ದೆಗಳು! | {org} {kind_kn} {year} #KarnatakaJobs"
-    elif vac_num and kind_kn == "ನೇಮಕಾತಿ":
-        raw_title = f"{org} {kind_kn} {year} | {vac_num.group(0)} ಹುದ್ದೆಗಳು | {_short(article.title, 38)} #KarnatakaJobs"
+    tk = thumb_kn or {}
+    org_title = _short(str(tk.get("org_kn") or org), 24)
+    vac_title = _short(str(tk.get("vac_kn") or ""), 18) if tk.get("vac_kn") else (f"{vac_num.group(0)} ಹುದ್ದೆಗಳು" if vac_num and int(vac_num.group(0).replace(",", "")) not in range(2020, 2036) else "")
+    qual_short = _short(str(tk.get("qual_kn") or _localize_to_kn_display(article.qualification)), 20) if not _is_placeholder(article.qualification) else ""
+    if vac_title and qual_short and kind_kn == "ನೇಮಕಾತಿ":
+        raw_title = f"{qual_short} ಅರ್ಹತೆ | {org_title} {kind_kn} {year} ({vac_title}) #KarnatakaJobs"
+    elif vac_title and kind_kn == "ನೇಮಕಾತಿ":
+        raw_title = f"{org_title} {kind_kn} {year} | {vac_title} | {_short(article.title, 34)} #KarnatakaJobs"
     else:
-        raw_title = f"{org} {kind_kn} {year} | {_short(article.title, 52)} #KarnatakaJobs"
+        raw_title = f"{org_title} {kind_kn} {year} | {_short(article.title, 48)} #KarnatakaJobs"
     title = _short(raw_title, 98)
 
     hashtags = [

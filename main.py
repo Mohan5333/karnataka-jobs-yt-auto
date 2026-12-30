@@ -127,8 +127,8 @@ def main() -> None:
                 f"(verified_facts={fact_count}/7 < {config.MIN_VERIFIED_FACTS}): {article.title[:72]}"
             )
             continue
-        # Rebuild metadata AFTER official PDF/web backfill so description & title include real numbers!
-        metadata = build_youtube_metadata(article)
+        # Rebuild metadata AFTER official PDF/web backfill + Gemini Kannada polish so title matches video 100%!
+        metadata = build_youtube_metadata(article, thumb_kn=thumb_kn)
         job_dir = Path(config.OUTPUT_DIR) / article.slug[:60]
 
         print(f"[main] VERIFIED QUALITY PASS ({fact_count}/7 facts, pdf={article.notification_is_pdf}): {article.title[:72]}")
