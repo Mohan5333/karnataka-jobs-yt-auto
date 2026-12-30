@@ -478,6 +478,52 @@ def _adapt_video_with_gemini(article: JobArticle, slides: List[Dict], kind_kn: s
         return slides, thumb_fallback
 
 
+def _build_affiliate_books_block(article: JobArticle) -> List[str]:
+    """Category-matched Amazon Associates India study-book links with mandatory disclosure."""
+    tag = getattr(config, "AMAZON_AFFILIATE_TAG", "").strip()
+    if not tag:
+        return []
+    low = f"{article.title} {article.category}".lower()
+    if any(k in low for k in ("kpsc", "kas", "fda", "sda", "pdo")):
+        books = [
+            ("KPSC FDA/SDA/KAS Best Books (Kannada)", "KPSC+FDA+SDA+Kannada+book"),
+            ("Karnataka General Knowledge (Spardha Vijetha / KPSC)", "Karnataka+general+knowledge+Kannada+book"),
+        ]
+    elif any(k in low for k in ("rail", "rrb", "ntpc", "group d", "alp")):
+        books = [
+            ("RRB Group D / NTPC Guide Book", "RRB+Group+D+NTPC+exam+book+2026"),
+            ("Quantitative Aptitude & Reasoning (R.S. Aggarwal)", "RS+Aggarwal+quantitative+aptitude+reasoning"),
+        ]
+    elif any(k in low for k in ("bank", "ibps", "sbi", "rbi", "nabard", "clerk")):
+        books = [
+            ("IBPS / SBI PO & Clerk Exam Guide", "IBPS+SBI+PO+Clerk+exam+book"),
+            ("Quantitative Aptitude for Competitive Exams", "RS+Aggarwal+quantitative+aptitude"),
+        ]
+    elif any(k in low for k in ("police", "ksp", "psi", "constable", "defence", "army", "crpf", "navy")):
+        books = [
+            ("Karnataka Police Constable / PSI Guide (Kannada)", "Karnataka+police+constable+PSI+book+Kannada"),
+            ("Lucent's General Knowledge", "Lucents+general+knowledge+book"),
+        ]
+    elif "ssc" in low:
+        books = [
+            ("SSC CGL / CHSL / MTS Previous Papers & Guide", "SSC+exam+preparation+book+previous+papers"),
+            ("Lucent's General Knowledge", "Lucents+general+knowledge+book"),
+        ]
+    else:
+        books = [
+            ("Karnataka & Central Govt Exam GK Guide (Kannada)", "Karnataka+government+exam+GK+book+Kannada"),
+            ("Quantitative Aptitude & Reasoning Book", "RS+Aggarwal+quantitative+aptitude+reasoning"),
+        ]
+    lines = [
+        "",
+        "📚 RECOMMENDED EXAM BOOKS (Study Materials / ಅಧ್ಯಯನ ಪುಸ್ತಕಗಳು):",
+    ]
+    for label, q in books:
+        lines.append(f"• {label}\nhttps://www.amazon.in/s?k={q}&tag={tag}")
+    lines.append("(Disclosure: As an Amazon Associate, I earn from qualifying purchases at no extra cost to you.)")
+    return lines
+
+
 def build_youtube_metadata(article: JobArticle, thumb_kn: Dict | None = None) -> Dict:
     """Create bilingual English + Kannada SEO metadata, clickable links & rich tags.
     When `thumb_kn` from Gemini is passed, keeps title 100% consistent with spoken video!
@@ -596,7 +642,7 @@ def build_youtube_metadata(article: JobArticle, thumb_kn: Dict | None = None) ->
         " ".join(hashtags[:8]),
     ]
 
-    description = "\n".join(en_section + kn_section)
+    description = "\n".join(en_section + kn_section + _build_affiliate_books_block(article))
 
     title_words = [
         w for w in re.findall(r"[A-Za-z0-9]{3,}", article.title)
