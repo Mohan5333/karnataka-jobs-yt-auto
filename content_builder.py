@@ -297,8 +297,8 @@ def _adapt_video_with_gemini(article: JobArticle, slides: List[Dict], kind_kn: s
         "apply_mode": article.apply_mode,
         "has_verified_pdf": article.notification_is_pdf,
         "summary": article.summary[:350],
-        "full_article_text": (article.body_text or "")[:2500],
-        "official_pdf_text": (article.pdf_text or "")[:5000],
+        "full_article_text": (article.body_text or "")[:5000],
+        "official_pdf_text": (article.pdf_text or "")[:12000],
         "steps": article.steps[:5],
         "documents": article.documents[:6],
     }
@@ -308,14 +308,14 @@ def _adapt_video_with_gemini(article: JobArticle, slides: List[Dict], kind_kn: s
         "broadcast-quality recruitment explainers (fast-paced, warm, natural spoken Kannada — zero robotic tone).\n"
         "ORIGINALITY RULE: Write 100% original wording, hooks, and narration — never copy any other channel's script, description, or keywords.\n"
         "FIRST, read `official_pdf_text` and `full_article_text` carefully to extract EVERY REAL, EXACT FACT:\n"
-        "- Exact list of POST NAMES & total vacancies (and post-wise vacancy count if present, e.g. ಹಿರಿಯ ಸಹಾಯಕರು, ಕಿರಿಯ ಸಹಾಯಕರು, ಅಟೆಂಡರ್, ಚಾಲಕರು ಇತ್ಯಾದಿ)\n"
+        "- Exact list of POST NAMES, total vacancies, AND CATEGORY-WISE VACANCY BREAKDOWN when present (UR/General, OBC/2A/2B/3A/3B, EWS, SC, ST, Cat-1, PwD)\n"
         "- Exact EDUCATION QUALIFICATION with EXACT stream/subject (if 12th/PUC say PUC, if B.Com/B.Sc/B.E. Civil/Electrical say the EXACT degree/branch — NEVER vague 'Degree'!)\n"
         "- Exact SALARY / PAY SCALE + allowances/stipend\n"
-        "- Exact AGE LIMIT (min/max) + SC/ST/OBC/Cat-1/Ex-SM/PwD AGE RELAXATION\n"
+        "- Exact AGE LIMIT (min/max) + COMPLETE CATEGORY-WISE AGE RELAXATION (OBC, Cat-1, SC, ST, EWS if any, PwD/ಅಂಗವಿಕಲ ಅಭ್ಯರ್ಥಿಗಳು, Ex-Servicemen, Women/Widows)\n"
         "- Exact START DATE, LAST DATE, and EXAM DATE\n"
-        "- Exact CATEGORY-WISE APPLICATION FEE (General/OBC/Cat-1/SC/ST/Ex-SM/Female + refund rule if any)\n"
+        "- Exact CATEGORY-WISE APPLICATION FEE + CONCESSIONS/EXEMPTIONS (ALWAYS highlight clearly if fee is ₹0 / ಉಚಿತ / reduced for PwD/ಅಂಗವಿಕಲ ಅಭ್ಯರ್ಥಿಗಳು, Women/ಮಹಿಳೆಯರು, EWS, SC/ST, Cat-1, Ex-Servicemen + refund rule after exam if any!)\n"
         "- Exact SELECTION PROCESS stages (Written/CBT/PET/PMT/Skill Test/Interview/DV/Medical)\n"
-        "- Exact REQUIRED DOCUMENTS tailored to THAT exact qualification/post (e.g., B.E./B.Com marks cards, caste/income cert, driving license if driver post, experience cert if required)\n\n"
+        "- Exact REQUIRED DOCUMENTS tailored to THAT exact qualification/post (e.g., B.E./B.Com marks cards, caste/income/EWS/PwD disability cert, driving license if driver post, experience cert if required)\n\n"
         "STRICT OUTPUT RULES — PURE KANNADA, CRISP HUMAN ANCHOR:\n"
         "1. EVERY narration line and EVERY display label/value MUST be in PURE, natural KANNADA script.\n"
         "   - ZERO English letters (A-Z) allowed inside narration strings!\n"
@@ -324,8 +324,8 @@ def _adapt_video_with_gemini(article: JobArticle, slides: List[Dict], kind_kn: s
         "   - NO English words like 'online', 'salary', 'location', 'disclaimer', 'apply', 'subscribe', 'like', 'share' in narration.\n"
         "2. ENERGETIC NEWS-ANCHOR FLOW & ZERO 'WEBSITE NODI' FILLER:\n"
         "   - Slide 2 (`hero`): Start briskly with ONE crisp greeting ('ಎಲ್ಲರಿಗೂ ನಮಸ್ಕಾರ, ಇಂದು [ಸಂಸ್ಥೆ] ಯಿಂದ ಹೊಸ ಜಾಬ್ ನೋಟಿಫಿಕೇಶನ್ ಬಿಡುಗಡೆಯಾಗಿದೆ!'), name the EXACT posts & total vacancies immediately!\n"
-        "   - Slide 3 (`overview`): Speak post-wise vacancy names, EXACT qualification/branch (e.g., ಪಿಯುಸಿ, ಬಿ.ಕಾಂ, ಬಿ.ಇ. ಮೆಕ್ಯಾನಿಕಲ್), job location, and exact pay scale/salary.\n"
-        "   - Slide 4 (`dates_age`): Speak exact start date, last date, age limit + category relaxation, category-wise application fee (e.g., ಸಾಮಾನ್ಯ/ಒಬಿಸಿ, ಪ್ರವರ್ಗ-1, ಎಸ್ ಸಿ/ಎಸ್ ಟಿ, ಮಾಜಿ ಸೈನಿಕರು), and step-by-step selection process.\n"
+        "   - Slide 3 (`overview`): Speak post-wise vacancy names, category-wise vacancy distribution (if present: ಸಾಮಾನ್ಯ, ಒಬಿಸಿ, ಇ ಡಬ್ಲ್ಯೂ ಎಸ್, ಎಸ್ ಸಿ, ಎಸ್ ಟಿ), EXACT qualification/branch (e.g., ಪಿಯುಸಿ, ಬಿ.ಕಾಂ, ಬಿ.ಇ. ಮೆಕ್ಯಾನಿಕಲ್), job location, and exact pay scale/salary.\n"
+        "   - Slide 4 (`dates_age`): Speak exact start date, last date, age limit + category-wise age relaxation (OBC, SC/ST, Cat-1, PwD/ಅಂಗವಿಕಲ, Ex-SM), COMPLETE category-wise fee structure (explicitly highlighting ₹0/ಉಚಿತ or reduced fee for PwD, Women/ಮಹಿಳೆಯರು, EWS, SC/ST, Cat-1, plus CBT refund if any!), and step-by-step selection process.\n"
         "   - Slide 5 (`documents`): Speak the EXACT documents needed for THIS specific post & qualification (not generic filler!).\n"
         "   - BANNED REPETITION: NEVER write 'ಅಧಿಕೃತ ವೆಬ್‌ಸೈಟ್ ನೋಡಿ', 'ಅಧಿಕೃತ ನೋಟಿಫಿಕೇಶನ್ ನೋಡಿ', 'ಪೋರ್ಟಲ್ ಪರಿಶೀಲಿಸಿ', or 'ನಮೂದಿಸಿಲ್ಲ' across multiple slides!\n"
         "   - Mention checking the official notification PDF/link in the description EXACTLY ONCE (smoothly at the end of `apply` or `outro`: 'ಹೆಚ್ಚಿನ ಮಾಹಿತಿಗಾಗಿ ಅಧಿಕೃತ ಅಧಿಸೂಚನೆಯನ್ನು ರೆಫರ್ ಮಾಡಿ — ನೇರ ಲಿಂಕ್ ಡಿಸ್ಕ್ರಿಪ್ಶನ್‌ನಲ್ಲಿದೆ!').\n"
