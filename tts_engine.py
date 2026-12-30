@@ -98,16 +98,16 @@ def _synthesize_mms_kannada(text: str, out_base: Path) -> Path:
 
 
 def resolve_provider() -> str:
-    requested = (config.TTS_PROVIDER or "auto").strip().lower()
-    if requested != "auto":
-        return requested
-    if config.GEMINI_API_KEY:
-        return "gemini"
-    if config.ELEVENLABS_API_KEY and config.ELEVENLABS_VOICE_ID:
-        return "elevenlabs"
-    if config.SARVAM_API_KEY:
-        return "sarvam"
-    return "edge"
+    requested = (config.TTS_PROVIDER or "edge").strip().lower()
+    # Keep "auto" locked to ONE unlimited free brand voice (edge-tts) so videos never switch voices
+    # between slides or between videos when free Gemini TTS hits 429 quota limits!
+    if requested == "auto":
+        if config.ELEVENLABS_API_KEY and config.ELEVENLABS_VOICE_ID:
+            return "elevenlabs"
+        if config.SARVAM_API_KEY:
+            return "sarvam"
+        return "edge"
+    return requested
 
 
 def _write_pcm_as_wav(pcm_bytes: bytes, out_path: Path, sample_rate: int = 24000, channels: int = 1) -> None:
@@ -134,11 +134,8 @@ def _synthesize_gemini(text: str, out_base: Path, voice_seed: str = "") -> tuple
     if not config.GEMINI_API_KEY:
         raise RuntimeError("GEMINI_API_KEY is not set.")
 
-    preferred_voice = pick_gemini_voice(voice_seed)
-    fb_voice = getattr(config, "GEMINI_TTS_FALLBACK_VOICE", "Orus")
-    voices_to_try = [preferred_voice]
-    if fb_voice and fb_voice not in voices_to_try:
-        voices_to_try.append(fb_voice)
+    preferred_voice = config.GEMINI_TTS_VOICE or "Riko"
+    voices_to_try = [preferred_voice]  # Strictly ONE voice — never mix Orus/Rami!
 
     headers = {
         "x-goog-api-key": config.GEMINI_API_KEY,
@@ -163,8 +160,6 @@ def _synthesize_gemini(text: str, out_base: Path, voice_seed: str = "") -> tuple
                 },
             }
             models = [config.GEMINI_TTS_MODEL]
-            if voice_name == fb_voice and getattr(config, "GEMINI_TTS_FALLBACK_MODEL", ""):
-                models.append(config.GEMINI_TTS_FALLBACK_MODEL)
             for model_name in models:
                 url = f"https://generativelanguage.googleapis.com/v1beta/models/{model_name}:generateContent"
                 for attempt in range(2):

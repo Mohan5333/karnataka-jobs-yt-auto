@@ -12,21 +12,22 @@ TELEGRAM_URL = os.getenv("TELEGRAM_URL", "").strip()
 CHANNEL_BRAND = os.getenv("CHANNEL_BRAND", "Karnataka Jobs Hub")
 CHANNEL_BRAND_KN = os.getenv("CHANNEL_BRAND_KN", "ಕರ್ನಾಟಕ ಉದ್ಯೋಗ ಕೇಂದ್ರ")
 
-# TTS provider: "auto" | "gemini" | "elevenlabs" | "sarvam" | "edge" | "mms"
-# In "auto" mode, automatically uses the first configured API key:
-#   GEMINI_API_KEY -> ELEVENLABS_API_KEY (+ ELEVENLABS_VOICE_ID) -> SARVAM_API_KEY -> edge-tts
-# On Gemini 429 quota exhaustion, falls back automatically to Sarvam (if set) or free unlimited edge-tts!
-TTS_PROVIDER = os.getenv("TTS_PROVIDER", "auto").strip().lower()
+# Single consistent brand voice mode:
+#   "edge" (default) -> 100% FREE, UNLIMITED, IDENTICAL Kannada brand voice across EVERY video & slide!
+#   "gemini"         -> Uses ONE fixed Gemini voice (GEMINI_TTS_VOICE); if 429 occurs mid-video,
+#                       re-synthesizes all slides with TTS_VOICE so a video NEVER mixes two voices.
+#   "elevenlabs" | "sarvam" | "mms" -> Explicit provider override.
+TTS_PROVIDER = os.getenv("TTS_PROVIDER", "edge").strip().lower()
 
 # Google AI Studio (Gemini — BOTH natural spoken Kannada script + studio TTS!)
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "").strip()
 GEMINI_TEXT_MODEL = os.getenv("GEMINI_TEXT_MODEL", "gemini-3.5-flash-lite").strip()
 GEMINI_TTS_MODEL = os.getenv("GEMINI_TTS_MODEL", "gemini-3.8-flash-tts").strip()
 GEMINI_TTS_FALLBACK_MODEL = os.getenv("GEMINI_TTS_FALLBACK_MODEL", "gemini-2.5-flash-preview-tts").strip()
-# Rotate male voices Riko and Rami across videos (falls back to Orus if unavailable on core tier)
-GEMINI_TTS_VOICES = [v.strip() for v in os.getenv("GEMINI_TTS_VOICES", "Riko,Rami").split(",") if v.strip()]
+# Single locked Gemini voice (no rotation across videos or mid-video fallback to another voice)
+GEMINI_TTS_VOICES = [os.getenv("GEMINI_TTS_VOICE", "Riko").strip()]
 GEMINI_TTS_VOICE = os.getenv("GEMINI_TTS_VOICE", "Riko").strip()
-GEMINI_TTS_FALLBACK_VOICE = os.getenv("GEMINI_TTS_FALLBACK_VOICE", "Orus").strip()
+GEMINI_TTS_FALLBACK_VOICE = os.getenv("GEMINI_TTS_FALLBACK_VOICE", "").strip()
 
 # ElevenLabs (eleven_v3 supports Kannada natively)
 ELEVENLABS_API_KEY = os.getenv("ELEVENLABS_API_KEY", "").strip()
@@ -38,11 +39,11 @@ SARVAM_API_KEY = os.getenv("SARVAM_API_KEY", "").strip()
 SARVAM_TTS_MODEL = os.getenv("SARVAM_TTS_MODEL", "bulbul:v3").strip()
 SARVAM_SPEAKER = os.getenv("SARVAM_SPEAKER", "").strip()
 
-# Free unlimited Kannada neural TTS via edge-tts (no API key, no daily quota):
-#   kn-IN-GaganNeural  (Male - clear, authoritative news style)
-#   kn-IN-SapnaNeural  (Female - warm, natural style)
-TTS_VOICES = [v.strip() for v in os.getenv("TTS_VOICES", os.getenv("TTS_VOICE", "kn-IN-GaganNeural")).split(",") if v.strip()]
-TTS_VOICE = os.getenv("TTS_VOICE", "kn-IN-GaganNeural")
+# Single locked brand voice via edge-tts (100% free, unlimited, NO API key, NO daily quota!):
+#   kn-IN-GaganNeural  (Male - clear, authoritative news-anchor brand voice)
+#   kn-IN-SapnaNeural  (Female - warm, natural news-anchor brand voice)
+TTS_VOICE = os.getenv("TTS_VOICE", "kn-IN-GaganNeural").strip()
+TTS_VOICES = [TTS_VOICE]
 TTS_RATE = os.getenv("TTS_RATE", "+0%")
 
 # Video output (16:9 Full HD long-form, Udyoga Deepa style)

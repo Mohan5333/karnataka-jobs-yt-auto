@@ -523,9 +523,40 @@ def build_video(
         slides, article, out_dir, thumb_kn=thumb_kn
     )
 
-    clip_paths: List[Path] = []
-    tts_calls = 0
+    # Phase 1: Synthesize ALL spoken slide audios FIRST with a single locked brand voice!
+    # If Gemini hits 429 mid-video, re-synthesize EVERY spoken slide with edge-tts so ZERO videos
+    # ever mix two narrator voices!
+    audio_paths: Dict[int, Path] = {}
+    spoken_indices = [i for i, s in enumerate(slides) if s["type"] != "intro"]
     active_provider = provider
+    tts_calls = 0
+    for idx in spoken_indices:
+        slide = slides[idx]
+        if active_provider == "gemini" and tts_calls > 0 and not is_gemini_quota_exhausted():
+            time.sleep(16.0)
+        audio_base = out_dir / f"audio_{idx:02d}"
+        print(f"[tts:{active_provider}] Generating Kannada voiceover for slide {idx + 1}/{len(slides)} ({slide['type']})...")
+        audio_path = synthesize_speech(
+            slide["narration"], audio_base, voice_seed="", force_provider=active_provider
+        )
+        tts_calls += 1
+        if active_provider == "gemini" and is_gemini_quota_exhausted():
+            fallback_p = "sarvam" if config.SARVAM_API_KEY else "edge"
+            print(f"[tts] Gemini quota exhausted — re-synthesizing ALL {len(spoken_indices)} slides with ONE brand voice ({fallback_p})!")
+            active_provider = fallback_p
+            audio_paths.clear()
+            for r_idx in spoken_indices:
+                r_slide = slides[r_idx]
+                r_base = out_dir / f"audio_{r_idx:02d}"
+                print(f"[tts:{active_provider}] Re-generating slide {r_idx + 1}/{len(slides)} ({r_slide['type']}) for single-voice consistency...")
+                audio_paths[r_idx] = synthesize_speech(
+                    r_slide["narration"], r_base, voice_seed="", force_provider=active_provider
+                )
+            break
+        audio_paths[idx] = audio_path
+
+    # Phase 2: Encode video clips synced to each single-voice audio track
+    clip_paths: List[Path] = []
     for idx, (slide, frames) in enumerate(zip(slides, slide_frame_lists)):
         clip_path = out_dir / f"clip_{idx:02d}.mp4"
         st = slide["type"]
@@ -533,24 +564,12 @@ def build_video(
             print(f"[sfx] Encoding branded 4.2s intro clip ({idx + 1}/{len(slides)})...")
             _encode_intro_clip(frames[0], sfx["intro"], bgm_path, clip_path)
         else:
-            if active_provider == "gemini" and tts_calls > 0 and not is_gemini_quota_exhausted():
-                # Polite 16s RPM spacing keeps free-tier Gemini TTS under RPM limits (no robotic fallback!)
-                time.sleep(16.0)
-            audio_base = out_dir / f"audio_{idx:02d}"
-            print(f"[tts:{active_provider}] Generating Kannada voiceover for slide {idx + 1}/{len(slides)} ({st})...")
-            audio_path = synthesize_speech(
-                slide["narration"], audio_base, voice_seed=article.slug, force_provider=active_provider
-            )
-            if active_provider == "gemini" and is_gemini_quota_exhausted():
-                active_provider = "sarvam" if config.SARVAM_API_KEY else "edge"
-                print(f"[tts] Gemini quota exhausted — switched remaining slides to consistent {active_provider} narrator.")
-            tts_calls += 1
             is_outro = st == "outro"
             is_disc = st == "disclaimer"
             slide_sfx = sfx["bell"] if is_outro else (sfx["pop"] if is_disc else (sfx["whoosh"] if idx % 2 == 1 else sfx["pop"]))
             _encode_synced_slide_clip(
                 frames,
-                audio_path,
+                audio_paths[idx],
                 clip_path,
                 slide_sfx,
                 bgm_path,
