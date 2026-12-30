@@ -15,6 +15,7 @@ from content_builder import build_slides_and_narration, build_youtube_metadata
 from official_sources import count_verified_facts, discover_live_recruitment_articles
 from scraper import fetch_latest_article_links, parse_article
 from shorts_builder import build_short_video
+from instagram_uploader import upload_reel
 from video_builder import build_video
 from youtube_uploader import upload_video
 
@@ -192,6 +193,14 @@ def main() -> None:
                     description=short_info["description"],
                     tags=short_info["tags"],
                 )
+                try:
+                    reel_caption = (
+                        f"{short_info['title']}\n\n"
+                        "#KarnatakaJobs #KarnatakaGovtJobs #JobAlert #KannadaJobs #GovtJobs"
+                    )
+                    upload_reel(Path(short_info["video"]), reel_caption)
+                except Exception as ig_exc:
+                    print(f"[instagram] Reel upload skipped ({ig_exc.__class__.__name__}: {ig_exc})")
             except Exception as exc:
                 print(f"[shorts] Skipped ({exc.__class__.__name__}: {exc})")
 

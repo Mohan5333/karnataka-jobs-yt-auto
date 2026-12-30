@@ -17,16 +17,16 @@ CHANNEL_BRAND_KN = os.getenv("CHANNEL_BRAND_KN", "ಕರ್ನಾಟಕ ಉದ�
 #   "gemini"         -> Uses ONE fixed Gemini voice (GEMINI_TTS_VOICE); if 429 occurs mid-video,
 #                       re-synthesizes all slides with TTS_VOICE so a video NEVER mixes two voices.
 #   "elevenlabs" | "sarvam" | "mms" -> Explicit provider override.
-TTS_PROVIDER = os.getenv("TTS_PROVIDER", "edge").strip().lower()
+TTS_PROVIDER = os.getenv("TTS_PROVIDER", "auto").strip().lower()
 
 # Google AI Studio (Gemini — BOTH natural spoken Kannada script + studio TTS!)
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "").strip()
 GEMINI_TEXT_MODEL = os.getenv("GEMINI_TEXT_MODEL", "gemini-3.5-flash-lite").strip()
-GEMINI_TTS_MODEL = os.getenv("GEMINI_TTS_MODEL", "gemini-3.8-flash-tts").strip()
-GEMINI_TTS_FALLBACK_MODEL = os.getenv("GEMINI_TTS_FALLBACK_MODEL", "gemini-2.5-flash-preview-tts").strip()
+GEMINI_TTS_MODEL = os.getenv("GEMINI_TTS_MODEL", "gemini-2.5-flash-preview-tts").strip()
+GEMINI_TTS_FALLBACK_MODEL = os.getenv("GEMINI_TTS_FALLBACK_MODEL", "gemini-2.5-pro-preview-tts").strip()
 # Single locked Gemini voice (no rotation across videos or mid-video fallback to another voice)
-GEMINI_TTS_VOICES = [os.getenv("GEMINI_TTS_VOICE", "Riko").strip()]
-GEMINI_TTS_VOICE = os.getenv("GEMINI_TTS_VOICE", "Riko").strip()
+GEMINI_TTS_VOICES = [os.getenv("GEMINI_TTS_VOICE", "Kore").strip()]
+GEMINI_TTS_VOICE = os.getenv("GEMINI_TTS_VOICE", "Kore").strip()
 GEMINI_TTS_FALLBACK_VOICE = os.getenv("GEMINI_TTS_FALLBACK_VOICE", "").strip()
 
 # ElevenLabs (eleven_v3 supports Kannada natively)
@@ -62,7 +62,7 @@ FPS = 30
 MAX_VIDEOS_PER_RUN = int(os.getenv("MAX_VIDEOS_PER_RUN", "3"))
 MAX_ARTICLE_AGE_DAYS = int(os.getenv("MAX_ARTICLE_AGE_DAYS", "2"))
 MIN_VERIFIED_FACTS = int(os.getenv("MIN_VERIFIED_FACTS", "4"))
-ENABLE_SHORTS = os.getenv("ENABLE_SHORTS", "0").strip().lower() in ("1", "true", "yes")
+ENABLE_SHORTS = os.getenv("ENABLE_SHORTS", "1").strip().lower() in ("1", "true", "yes")
 ENABLE_COMMENT_REPLIES = os.getenv("ENABLE_COMMENT_REPLIES", "0").strip().lower() in ("1", "true", "yes")
 AMAZON_AFFILIATE_TAG = os.getenv("AMAZON_AFFILIATE_TAG", "m078f-21").strip()
 TELEGRAM_BOT_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()

@@ -98,10 +98,10 @@ def _synthesize_mms_kannada(text: str, out_base: Path) -> Path:
 
 
 def resolve_provider() -> str:
-    requested = (config.TTS_PROVIDER or "edge").strip().lower()
-    # Keep "auto" locked to ONE unlimited free brand voice (edge-tts) so videos never switch voices
-    # between slides or between videos when free Gemini TTS hits 429 quota limits!
+    requested = (config.TTS_PROVIDER or "auto").strip().lower()
     if requested == "auto":
+        if config.GEMINI_API_KEY and not _GEMINI_QUOTA_EXHAUSTED:
+            return "gemini"
         if config.ELEVENLABS_API_KEY and config.ELEVENLABS_VOICE_ID:
             return "elevenlabs"
         if config.SARVAM_API_KEY:
@@ -134,8 +134,8 @@ def _synthesize_gemini(text: str, out_base: Path, voice_seed: str = "") -> tuple
     if not config.GEMINI_API_KEY:
         raise RuntimeError("GEMINI_API_KEY is not set.")
 
-    preferred_voice = config.GEMINI_TTS_VOICE or "Riko"
-    voices_to_try = [preferred_voice]  # Strictly ONE voice — never mix Orus/Rami!
+    preferred_voice = config.GEMINI_TTS_VOICE or "Kore"
+    voices_to_try = [preferred_voice]  # Strictly ONE voice — never mix voices mid-video
 
     headers = {
         "x-goog-api-key": config.GEMINI_API_KEY,
@@ -159,7 +159,13 @@ def _synthesize_gemini(text: str, out_base: Path, voice_seed: str = "") -> tuple
                     },
                 },
             }
-            models = [config.GEMINI_TTS_MODEL]
+            models = []
+            primary = config.GEMINI_TTS_MODEL
+            if primary == "gemini-3.8-flash-tts":
+                primary = "gemini-2.5-flash-preview-tts"
+            for m in (primary, getattr(config, "GEMINI_TTS_FALLBACK_MODEL", ""), config.GEMINI_TTS_MODEL):
+                if m and m not in models:
+                    models.append(m)
             for model_name in models:
                 url = f"https://generativelanguage.googleapis.com/v1beta/models/{model_name}:generateContent"
                 for attempt in range(2):

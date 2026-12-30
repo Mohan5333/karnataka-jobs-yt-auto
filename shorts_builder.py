@@ -94,7 +94,7 @@ def build_short_video(article: JobArticle, thumb_kn: Dict, full_video_url: str, 
         f"ಸಂಪೂರ್ಣ ಜಾತಿವಾರು ವಯೋಸಡಿಲಿಕೆ, ಅರ್ಜಿ ಶುಲ್ಕ ಮತ್ತು ದಾಖಲೆಗಳ ವಿವರಕ್ಕಾಗಿ ನಮ್ಮ ಚಾನೆಲ್‌ನ ಪೂರ್ತಿ ವಿಡಿಯೋ ನೋಡಿ, "
         f"ಮತ್ತು ಪ್ರತಿದಿನ ತಕ್ಷಣದ ಉದ್ಯೋಗ ಮಾಹಿತಿಗೆ ಸಬ್‌ಸ್ಕ್ರೈಬ್ ಮಾಡಿ!"
     )
-    audio_path = synthesize_speech(narration, out_dir / "short_vo", force_provider="edge")
+    audio_path = synthesize_speech(narration, out_dir / "short_vo")
     dur = min(_probe_duration(audio_path) + 0.6, 55.0)
     sfx = ensure_sfx_pack(out_dir / "_sfx", style_seed=article.slug)
     short_mp4 = out_dir / "short.mp4"
