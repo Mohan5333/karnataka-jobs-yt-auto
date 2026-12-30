@@ -7,12 +7,41 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Dict
 
+import requests
+
 import config
+from comment_manager import process_recent_comments
 from content_builder import build_slides_and_narration, build_youtube_metadata
 from official_sources import count_verified_facts, discover_live_recruitment_articles
 from scraper import fetch_latest_article_links, parse_article
+from shorts_builder import build_short_video
 from video_builder import build_video
 from youtube_uploader import upload_video
+
+
+def _share_to_telegram(title: str, video_url: str, thumbnail_path: str) -> None:
+    """Optionally cross-post every newly uploaded YouTube video to a Telegram channel."""
+    if not (config.TELEGRAM_BOT_TOKEN and config.TELEGRAM_CHAT_ID):
+        return
+    caption = f"🎬 ಹೊಸ ಉದ್ಯೋಗ ವಿಡಿಯೋ ಬಿಡುಗಡೆಯಾಗಿದೆ!\n\n{title}\n\n▶️ ಈಗಲೇ ನೋಡಿ: {video_url}\n\n#KarnatakaJobs #KannadaJobAlert"
+    try:
+        if thumbnail_path and Path(thumbnail_path).exists():
+            with open(thumbnail_path, "rb") as img:
+                requests.post(
+                    f"https://api.telegram.org/bot{config.TELEGRAM_BOT_TOKEN}/sendPhoto",
+                    data={"chat_id": config.TELEGRAM_CHAT_ID, "caption": caption[:1000]},
+                    files={"photo": img},
+                    timeout=20,
+                )
+        else:
+            requests.post(
+                f"https://api.telegram.org/bot{config.TELEGRAM_BOT_TOKEN}/sendMessage",
+                data={"chat_id": config.TELEGRAM_CHAT_ID, "text": caption[:3900]},
+                timeout=20,
+            )
+        print(f"[telegram] Cross-posted video to Telegram: {video_url}")
+    except Exception as exc:
+        print(f"[telegram] Cross-post skipped ({exc.__class__.__name__})")
 
 
 def load_state(path: Path) -> Dict:
@@ -151,6 +180,21 @@ def main() -> None:
             tags=metadata["tags"],
         )
 
+        _share_to_telegram(metadata["title"], result["url"], str(artifacts["thumbnail"]))
+
+        if config.ENABLE_SHORTS:
+            try:
+                short_info = build_short_video(article, thumb_kn, result["url"], job_dir / "short")
+                upload_video(
+                    video_path=str(short_info["video"]),
+                    thumbnail_path="",
+                    title=short_info["title"],
+                    description=short_info["description"],
+                    tags=short_info["tags"],
+                )
+            except Exception as exc:
+                print(f"[shorts] Skipped ({exc.__class__.__name__}: {exc})")
+
         uploaded_urls.add(article.url)
         seen_hashes.add(article.content_hash)
         state["uploaded"].append(
@@ -166,6 +210,9 @@ def main() -> None:
         state["seen_hashes"] = sorted(seen_hashes)
         save_state(state_path, state)
         processed += 1
+
+    if not config.DRY_RUN:
+        process_recent_comments(max_replies=5)
 
     print(f"[main] Done. Processed {processed} video(s) this run.")
 

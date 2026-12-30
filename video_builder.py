@@ -587,6 +587,27 @@ def build_video(
     print(f"[video] Applying cinematic PPT xfade transitions across {len(clip_paths)} clips...")
     _concat_with_xfade(clip_paths, video_path, trans_dur=0.45, style_seed=article.slug)
 
+    # Build accurate YouTube Video Chapters from actual clip durations
+    chapter_labels = {
+        "intro": "ಪರಿಚಯ (Intro)",
+        "disclaimer": "ಮುಖ್ಯ ಸೂಚನೆ",
+        "hero": "ನೇಮಕಾತಿ ಮುಖ್ಯಾಂಶಗಳು",
+        "overview": "ಹುದ್ದೆ, ವಿದ್ಯಾರ್ಹತೆ ಮತ್ತು ವೇತನ",
+        "dates_age": "ದಿನಾಂಕ, ವಯೋಸಡಿಲಿಕೆ ಮತ್ತು ಶುಲ್ಕ",
+        "documents": "ಅಗತ್ಯ ದಾಖಲೆಗಳು",
+        "apply": "ಅರ್ಜಿ ಸಲ್ಲಿಸುವ ವಿಧಾನ",
+        "outro": "ಮುಕ್ತಾಯ & ಲಿಂಕ್‌ಗಳು",
+    }
+    ch_lines = []
+    cur_t = 0.0
+    for idx_c, (s_c, c_path) in enumerate(zip(slides, clip_paths)):
+        mm = int(cur_t // 60)
+        ss = int(cur_t % 60)
+        ch_lines.append(f"{mm:02d}:{ss:02d} {chapter_labels.get(s_c['type'], s_c['type'])}")
+        cur_t += max(1.0, _probe_duration(c_path) - (0.45 if idx_c > 0 else 0.0))
+    if len(ch_lines) >= 3:
+        metadata["description"] = (metadata.get("description", "") + "\n\n⏱️ CHAPTERS / ವಿಷಯಗಳು:\n" + "\n".join(ch_lines)).strip()
+
     meta_path = out_dir / "metadata.json"
     meta_path.write_text(
         json.dumps({"article": article.to_dict(), "youtube": metadata}, ensure_ascii=False, indent=2),

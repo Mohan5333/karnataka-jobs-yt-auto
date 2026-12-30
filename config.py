@@ -62,6 +62,10 @@ FPS = 30
 MAX_VIDEOS_PER_RUN = int(os.getenv("MAX_VIDEOS_PER_RUN", "3"))
 MAX_ARTICLE_AGE_DAYS = int(os.getenv("MAX_ARTICLE_AGE_DAYS", "2"))
 MIN_VERIFIED_FACTS = int(os.getenv("MIN_VERIFIED_FACTS", "4"))
+ENABLE_SHORTS = os.getenv("ENABLE_SHORTS", "0").strip().lower() in ("1", "true", "yes")
+ENABLE_COMMENT_REPLIES = os.getenv("ENABLE_COMMENT_REPLIES", "0").strip().lower() in ("1", "true", "yes")
+TELEGRAM_BOT_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
+TELEGRAM_CHAT_ID = os.getenv("TELEGRAM_CHAT_ID", "").strip()
 REQUEST_TIMEOUT = 25
 
 # YouTube upload settings
