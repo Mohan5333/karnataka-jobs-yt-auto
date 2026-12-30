@@ -361,9 +361,21 @@ def _adapt_video_with_gemini(article: JobArticle, slides: List[Dict], kind_kn: s
     headers = {"x-goog-api-key": config.GEMINI_API_KEY, "Content-Type": "application/json"}
 
     try:
-        resp = requests.post(url, json=payload, headers=headers, timeout=55)
-        if resp.status_code != 200:
-            print(f"[script:gemini] Skipped ({resp.status_code}): {resp.text[:200]}")
+        resp = None
+        for attempt in range(2):
+            resp = requests.post(url, json=payload, headers=headers, timeout=55)
+            if resp.status_code == 200:
+                break
+            if resp.status_code in (429, 500, 502, 503, 504) and attempt == 0:
+                print(f"[script:gemini] Transient {resp.status_code}; retrying once in 4s...")
+                import time
+                time.sleep(4)
+                continue
+            break
+        if resp is None or resp.status_code != 200:
+            code = resp.status_code if resp is not None else "none"
+            txt = resp.text[:200] if resp is not None else ""
+            print(f"[script:gemini] Skipped ({code}): {txt}")
             return slides, thumb_fallback
 
         raw_txt = resp.json()["candidates"][0]["content"]["parts"][0]["text"]

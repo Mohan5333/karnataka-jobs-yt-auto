@@ -231,32 +231,102 @@ def discover_pdf_on_official_page(page_url: str, keywords: List[str]) -> Tuple[s
     return "", ""
 
 
+_FREEJOBALERT_CACHE: List[Dict[str, str]] | None = None
+
+
+def _fetch_freejobalert_feed(max_items: int = 40) -> List[Dict[str, str]]:
+    """Fetch public FreeJobAlert RSS feed (clean WordPress XML, works reliably on GitHub Actions)."""
+    global _FREEJOBALERT_CACHE
+    if _FREEJOBALERT_CACHE is not None:
+        return _FREEJOBALERT_CACHE
+    items: List[Dict[str, str]] = []
+    for feed_url in (
+        "https://www.freejobalert.com/feed/",
+        "https://www.freejobalert.com/karnataka-government-jobs/feed/",
+    ):
+        try:
+            r = requests.get(feed_url, headers=HEADERS, timeout=12)
+            print(f"[research:fja] {feed_url} -> HTTP {r.status_code} ({len(r.text)} bytes)")
+            if r.status_code != 200:
+                continue
+            soup = BeautifulSoup(r.text, "xml")
+            for item in soup.find_all("item"):
+                title_el = item.find("title")
+                link_el = item.find("link")
+                desc_el = item.find("description")
+                if not title_el or not link_el or not title_el.text or not link_el.text:
+                    continue
+                u = link_el.text.strip()
+                t = _clean(title_el.text)
+                d = _clean(BeautifulSoup(desc_el.text, "html.parser").get_text(" ", strip=True)) if desc_el and desc_el.text else ""
+                if u not in {x["url"] for x in items}:
+                    items.append({"title": t, "url": u, "summary": d})
+                if len(items) >= max_items:
+                    break
+        except Exception as exc:
+            print(f"[research:fja] Failed {feed_url} ({exc.__class__.__name__})")
+    _FREEJOBALERT_CACHE = items
+    print(f"[research:fja] Cached {len(items)} live recruitment feed item(s).")
+    return items
+
+
+def _search_google_news_rss(query: str, max_results: int = 6) -> List[Dict[str, str]]:
+    """Google News India RSS (hl=en-IN&gl=IN) — reliable from GitHub Actions cloud IPs."""
+    results: List[Dict[str, str]] = []
+    try:
+        r = requests.get(
+            f"https://news.google.com/rss/search?q={quote_plus(query)}&hl=en-IN&gl=IN&ceid=IN:en",
+            headers=HEADERS,
+            timeout=12,
+        )
+        raw_items = []
+        if r.status_code == 200:
+            soup = BeautifulSoup(r.text, "xml")
+            raw_items = soup.find_all("item")
+            for item in raw_items[:max_results]:
+                t_el = item.find("title")
+                d_el = item.find("description")
+                s_el = item.find("source")
+                title = _clean(t_el.text if t_el and t_el.text else "")
+                desc = _clean(BeautifulSoup(d_el.text, "html.parser").get_text(" ", strip=True)) if d_el and d_el.text else ""
+                src = _clean(s_el.text if s_el and s_el.text else "")
+                if title:
+                    results.append({"title": title, "desc": desc, "source": src})
+        print(f"[research:gnews] HTTP {r.status_code} raw={len(raw_items)} kept={len(results)} q={query[:50]}")
+    except Exception as exc:
+        print(f"[research:gnews] Skipped ({exc.__class__.__name__})")
+    return results
+
+
 def _search_bing_rss(query: str, max_results: int = 8) -> List[str]:
     """Free Bing Search RSS locked to India locale (cc=IN&mkt=en-IN) & trusted Indian job domains."""
     urls: List[str] = []
+    raw_count = 0
     try:
         r = requests.get(
             f"https://www.bing.com/search?format=rss&cc=IN&mkt=en-IN&setlang=en-IN&q={quote_plus(query + ' India')}",
             headers=HEADERS,
             timeout=12,
         )
-        if r.status_code != 200:
-            return urls
-        soup = BeautifulSoup(r.text, "xml")
-        for item in soup.find_all("item"):
-            link = item.find("link")
-            if not link or not link.text:
-                continue
-            u = link.text.strip()
-            if (
-                u.startswith("http")
-                and not any(d in u.lower() for d in SKIP_DOMAINS)
-                and _is_trusted_india_url(u)
-            ):
-                if u not in urls:
-                    urls.append(u)
-            if len(urls) >= max_results:
-                break
+        if r.status_code == 200:
+            soup = BeautifulSoup(r.text, "xml")
+            all_items = soup.find_all("item")
+            raw_count = len(all_items)
+            for item in all_items:
+                link = item.find("link")
+                if not link or not link.text:
+                    continue
+                u = link.text.strip()
+                if (
+                    u.startswith("http")
+                    and not any(d in u.lower() for d in SKIP_DOMAINS)
+                    and _is_trusted_india_url(u)
+                ):
+                    if u not in urls:
+                        urls.append(u)
+                if len(urls) >= max_results:
+                    break
+        print(f"[research:bing] HTTP {r.status_code} raw={raw_count} trusted={len(urls)} q={query[:45]}")
     except Exception as exc:
         print(f"[research:bing] Skipped ({exc.__class__.__name__})")
     return urls
@@ -264,6 +334,7 @@ def _search_bing_rss(query: str, max_results: int = 8) -> List[str]:
 
 def _search_ddg_lite(query: str, max_results: int = 8) -> List[str]:
     urls: List[str] = []
+    raw_count = 0
     try:
         r = requests.post(
             "https://lite.duckduckgo.com/lite/",
@@ -271,24 +342,26 @@ def _search_ddg_lite(query: str, max_results: int = 8) -> List[str]:
             headers=HEADERS,
             timeout=12,
         )
-        if r.status_code != 200:
-            return urls
-        soup = BeautifulSoup(r.text, "html.parser")
-        for a in soup.select("a.result-link"):
-            href = a.get("href", "").strip()
-            if "uddg=" in href:
-                m = re.search(r"uddg=([^&]+)", href)
-                if m:
-                    href = unquote(m.group(1))
-            if (
-                href.startswith("http")
-                and not any(d in href.lower() for d in SKIP_DOMAINS)
-                and _is_trusted_india_url(href)
-            ):
-                if href not in urls:
-                    urls.append(href)
-            if len(urls) >= max_results:
-                break
+        if r.status_code == 200:
+            soup = BeautifulSoup(r.text, "html.parser")
+            all_links = soup.select("a.result-link")
+            raw_count = len(all_links)
+            for a in all_links:
+                href = a.get("href", "").strip()
+                if "uddg=" in href:
+                    m = re.search(r"uddg=([^&]+)", href)
+                    if m:
+                        href = unquote(m.group(1))
+                if (
+                    href.startswith("http")
+                    and not any(d in href.lower() for d in SKIP_DOMAINS)
+                    and _is_trusted_india_url(href)
+                ):
+                    if href not in urls:
+                        urls.append(href)
+                if len(urls) >= max_results:
+                    break
+        print(f"[research:ddg] HTTP {r.status_code} raw={raw_count} trusted={len(urls)} q={query[:45]}")
     except Exception as exc:
         print(f"[research:ddg] Skipped ({exc.__class__.__name__})")
     return urls
@@ -481,7 +554,7 @@ def fetch_official_portal_notifications(limit: int = 12) -> List[Dict[str, str]]
         if len(found) >= limit:
             break
         try:
-            r = requests.get(portal_url, headers=HEADERS, timeout=10)
+            r = requests.get(portal_url, headers=HEADERS, timeout=6)
             if r.status_code != 200:
                 continue
             soup = BeautifulSoup(r.text, "html.parser")
@@ -529,10 +602,37 @@ def discover_live_recruitment_articles(limit: int = 12) -> List:
     seen_urls = set()
 
     # 1. Direct official Karnataka & Central govt portals
-    for notice in fetch_official_portal_notifications(limit=8):
+    for notice in fetch_official_portal_notifications(limit=6):
         if notice["url"] not in seen_urls:
             seen_urls.add(notice["url"])
             candidates_raw.append(notice)
+
+    # 1b. Public FreeJobAlert RSS feed (clean structured recruitment tables + official PDF links!)
+    skip_title_words = (
+        "answer key", "admit card", "hall ticket", "result", "cut off", "cutoff",
+        "mock test", "syllabus", "analysis", "top 10", "youtube", "question paper",
+        "previous year", "best books", "how to prepare", "strategy", "merit list",
+    )
+    for fja in _fetch_freejobalert_feed(max_items=35):
+        t = fja["title"]
+        u = fja["url"]
+        if u in seen_urls or any(sw in t.lower() for sw in skip_title_words):
+            continue
+        if not any(w in t.lower() for w in ("recruit", "notification", "vacanc", "apply", "post", "advt", "walk")):
+            continue
+        seen_urls.add(u)
+        candidates_raw.append(
+            {
+                "org": re.split(r"[\s:\-|]+", t)[0][:24] or "Govt",
+                "category": "Karnataka Govt Jobs" if "karnataka" in t.lower() or "kpsc" in t.lower() or "kea" in t.lower() else "Central Govt Jobs",
+                "location": "Karnataka" if "karnataka" in t.lower() or "bengaluru" in t.lower() else "All India",
+                "title": t,
+                "summary": fja.get("summary", ""),
+                "url": u,
+                "portal_url": u,
+                "is_pdf": False,
+            }
+        )
 
     # 2. Live Bing Search RSS for newest detailed recruitment notifications + official PDFs
     discovery_queries = [
@@ -541,11 +641,6 @@ def discover_live_recruitment_articles(limit: int = 12) -> List:
         ("Central Govt Jobs", "All India", f"SSC OR IBPS OR SBI OR RBI OR BEL recruitment notification {year} {year + 1} apply online vacancies"),
         ("Central Govt Jobs", "All India", f"latest government jobs recruitment notification {year} {year + 1} official pdf apply online"),
     ]
-    skip_title_words = (
-        "answer key", "admit card", "hall ticket", "result", "cut off", "cutoff",
-        "mock test", "syllabus", "analysis", "top 10", "youtube", "question paper",
-        "previous year", "best books", "how to prepare", "strategy", "merit list",
-    )
     for category, location, q in discovery_queries:
         if len(candidates_raw) >= limit * 2:
             break
@@ -700,9 +795,25 @@ def research_and_backfill(article) -> str:
                     print(f"[official:tier1] Discovered real official PDF: {pdf_url[:90]}")
                     break
 
-    # Tier 2: Multi-engine free search (Bing RSS + DDG Lite) for official PDFs + detailed fact tables
+    # Tier 2: Check FreeJobAlert RSS for a matching detailed recruitment entry first
+    fja_hits = []
+    for fja in _fetch_freejobalert_feed(max_items=40):
+        blob = f"{fja['title']} {fja.get('summary', '')}".lower()
+        hits = sum(1 for k in keywords if len(k) >= 3 and k.lower() in blob)
+        if hits >= min(2, max(1, len(keywords))):
+            fja_hits.append((hits, fja["url"]))
+    fja_hits.sort(key=lambda x: x[0], reverse=True)
+
+    # Tier 3: Multi-engine free search (Bing RSS + DDG Lite) + Google News India RSS snippets
     query = f"{article.organization or ''} {article.title}".strip()
-    urls = search_official_and_fact_urls(query, limit=6)
+    urls = [u for _, u in fja_hits[:2]]
+    for u in search_official_and_fact_urls(query, limit=6):
+        if u not in urls:
+            urls.append(u)
+    gnews_items = _search_google_news_rss(f"{article.title} salary age limit fee", max_results=5)
+    for gn in gnews_items:
+        if gn["title"] or gn["desc"]:
+            snippets.append(f"[NEWS ({gn['source']})]\n{gn['title']} — {gn['desc']}")
     fetched = 0
     for ext_url in urls:
         low = ext_url.lower()
