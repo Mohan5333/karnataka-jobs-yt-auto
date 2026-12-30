@@ -44,7 +44,7 @@ SARVAM_SPEAKER = os.getenv("SARVAM_SPEAKER", "").strip()
 #   kn-IN-SapnaNeural  (Female - warm, natural news-anchor brand voice)
 TTS_VOICE = os.getenv("TTS_VOICE", "kn-IN-GaganNeural").strip()
 TTS_VOICES = [TTS_VOICE]
-TTS_RATE = os.getenv("TTS_RATE", "+0%")
+TTS_RATE = os.getenv("TTS_RATE", "+8%").strip()
 
 # Video output (16:9 Full HD long-form, Udyoga Deepa style)
 VIDEO_WIDTH = 1920
