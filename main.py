@@ -36,13 +36,17 @@ def main() -> None:
     uploaded_urls = {item["url"] for item in state["uploaded"] if isinstance(item, dict)}
     seen_hashes = set(state["seen_hashes"])
 
-    print(f"[main] Checking {config.SITE_URL} (DRY_RUN={config.DRY_RUN}, MAX={config.MAX_VIDEOS_PER_RUN})")
+    print(
+        f"[main] Checking {config.SITE_URL} (DRY_RUN={config.DRY_RUN}, "
+        f"MAX={config.MAX_VIDEOS_PER_RUN}, MAX_AGE_DAYS={config.MAX_ARTICLE_AGE_DAYS})"
+    )
     links = fetch_latest_article_links(limit=25)
     print(f"[main] Found {len(links)} article links on homepage.")
 
-    # Pick today's newest, richest, verified job vacancy notifications ONLY (skip upcoming/test/news/older posts)
+    # Pick recent (today first, up to MAX_ARTICLE_AGE_DAYS old) richest verified job vacancy notifications
     ist_tz = timezone(timedelta(hours=5, minutes=30))
-    today_ist = datetime.now(ist_tz).strftime("%Y-%m-%d")
+    today_ist_dt = datetime.now(ist_tz).date()
+    today_ist = today_ist_dt.strftime("%Y-%m-%d")
     candidates = [item for item in links if item["canon_url"] not in uploaded_urls]
     parsed_candidates = []
     for item in candidates[:20]:
@@ -57,9 +61,18 @@ def main() -> None:
         except Exception as exc:
             print(f"[main] Failed parsing {item['url']}: {exc}")
             continue
-        if art.posted_date and art.posted_date[:10] != today_ist:
-            print(f"[main] Skipping non-today article ({art.posted_date[:10]} != {today_ist}): {art.title[:70]}")
-            continue
+        if art.posted_date:
+            try:
+                post_dt = datetime.strptime(art.posted_date[:10], "%Y-%m-%d").date()
+                age_days = (today_ist_dt - post_dt).days
+            except ValueError:
+                age_days = 0
+            if age_days > config.MAX_ARTICLE_AGE_DAYS or age_days < -1:
+                print(
+                    f"[main] Skipping stale article ({art.posted_date[:10]}, age={age_days}d > {config.MAX_ARTICLE_AGE_DAYS}d): "
+                    f"{art.title[:70]}"
+                )
+                continue
         if art.content_hash in seen_hashes:
             print(f"[main] Skipping duplicate recruitment: {art.title}")
             uploaded_urls.add(art.url)
@@ -79,8 +92,11 @@ def main() -> None:
         print(f"[main] Candidate score={art.data_score} pdf={art.notification_is_pdf} date={art.posted_date[:10]} title={art.title[:72]}")
         parsed_candidates.append(art)
 
-    # Sort highest-quality recruitment/PDF notifications first
-    parsed_candidates.sort(key=lambda a: (a.data_score, a.posted_date), reverse=True)
+    # Prioritize today's articles first, then highest-quality verified PDF recruitment notifications
+    parsed_candidates.sort(
+        key=lambda a: (1 if (a.posted_date or "")[:10] == today_ist else 0, a.data_score, a.posted_date),
+        reverse=True,
+    )
 
     processed = 0
     for article in parsed_candidates:

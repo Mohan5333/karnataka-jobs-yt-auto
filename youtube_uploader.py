@@ -1,4 +1,4 @@
-"""YouTube Data API v3 resumable uploader (100 free uploads/day)."""
+"""YouTube Data API v3 resumable uploader (~6 free uploads/day at default 10,000 quota units/day)."""
 
 from __future__ import annotations
 

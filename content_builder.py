@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import re
+from datetime import datetime
 from typing import Dict, List
 from urllib.parse import quote_plus, unquote
 
@@ -342,7 +343,9 @@ def _adapt_video_with_gemini(article: JobArticle, slides: List[Dict], kind_kn: s
     }
 
     prompt = (
-        "You are an expert Kannada YouTube job-news creator (better than Udyoga Bindu & Udyoga Deepa).\n"
+        "You are an expert Kannada YouTube government job-news creator delivering clear, structured, "
+        "trustworthy pure-Kannada recruitment explainers.\n"
+        "ORIGINALITY RULE: Write 100% original wording, hooks, and narration — never copy any other channel's script, description, or keywords.\n"
         "FIRST, read `official_pdf_text` and `full_article_text` carefully to extract EVERY REAL, EXACT FACT "
         "(exact vacancies, exact start/last/exam dates, exact qualification, exact age limit & SC/ST/OBC/Cat-1 relaxation, "
         "exact pay scale/salary, exact fee, exact selection stages, exact required documents).\n\n"
@@ -503,7 +506,7 @@ def build_youtube_metadata(article: JobArticle) -> Dict:
 
     vac_num = re.search(r"\d+", article.vacancies)
     year_m = re.search(r"202\d", article.title)
-    year = year_m.group(0) if year_m else "2026"
+    year = year_m.group(0) if year_m else str(datetime.now().year)
 
     qual_short = _short(article.qualification, 20) if not _is_placeholder(article.qualification) else ""
     if vac_num and qual_short and kind_kn == "ನೇಮಕಾತಿ":
@@ -750,6 +753,9 @@ def build_slides_and_narration(article: JobArticle) -> tuple[List[Dict], Dict]:
     if getattr(article, "whatsapp_link", "") or getattr(config, "TELEGRAM_URL", ""):
         link_speech += " ತಕ್ಷಣದ ಅಪ್‌ಡೇಟ್‌ಗಳಿಗಾಗಿ ನಮ್ಮ ಟೆಲಿಗ್ರಾಮ್ ಮತ್ತು ವಾಟ್ಸಾಪ್ ಚಾನೆಲ್‌ಗೂ ಸೇರಿಕೊಳ್ಳಿ."
 
+    year_m = re.search(r"202\d", article.title)
+    year_str = year_m.group(0) if year_m else str(datetime.now().year)
+
     slides: List[Dict] = [
         {
             "type": "intro",
@@ -770,7 +776,7 @@ def build_slides_and_narration(article: JobArticle) -> tuple[List[Dict], Dict]:
         {
             "type": "hero",
             "kicker": f"{_localize_to_kn_display(article.category)}  •  {loc_kn}",
-            "headline": f"{org_kn} {kind_kn} 2026",
+            "headline": f"{org_kn} {kind_kn} {year_str}",
             "subheadline": _short(_localize_to_kn_display(article.title), 88),
             "badges": [
                 {"label": "ಒಟ್ಟು ಹುದ್ದೆಗಳು" if kind_kn == "ನೇಮಕಾತಿ" else "ಅಪ್‌ಡೇಟ್ ವಿಧ", "value": vac_kn if kind_kn == "ನೇಮಕಾತಿ" else kind_kn, "tone": "gold"},

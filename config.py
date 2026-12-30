@@ -9,9 +9,10 @@ TELEGRAM_URL = os.getenv("TELEGRAM_URL", "").strip()
 CHANNEL_BRAND = os.getenv("CHANNEL_BRAND", "Karnataka Jobs Hub")
 CHANNEL_BRAND_KN = os.getenv("CHANNEL_BRAND_KN", "ಕರ್ನಾಟಕ ಉದ್ಯೋಗ ಕೇಂದ್ರ")
 
-# TTS provider: "auto" | "gemini" | "elevenlabs" | "sarvam" | "edge"
+# TTS provider: "auto" | "gemini" | "elevenlabs" | "sarvam" | "edge" | "mms"
 # In "auto" mode, automatically uses the first configured API key:
 #   GEMINI_API_KEY -> ELEVENLABS_API_KEY (+ ELEVENLABS_VOICE_ID) -> SARVAM_API_KEY -> edge-tts
+# On Gemini 429 quota exhaustion, falls back automatically to Sarvam (if set) or free unlimited edge-tts!
 TTS_PROVIDER = os.getenv("TTS_PROVIDER", "auto").strip().lower()
 
 # Google AI Studio (Gemini — BOTH natural spoken Kannada script + studio TTS!)
@@ -34,9 +35,10 @@ SARVAM_API_KEY = os.getenv("SARVAM_API_KEY", "").strip()
 SARVAM_TTS_MODEL = os.getenv("SARVAM_TTS_MODEL", "bulbul:v3").strip()
 SARVAM_SPEAKER = os.getenv("SARVAM_SPEAKER", "").strip()
 
-# Free Kannada neural TTS fallback via edge-tts:
+# Free unlimited Kannada neural TTS via edge-tts (no API key, no daily quota):
 #   kn-IN-GaganNeural  (Male - clear, authoritative news style)
 #   kn-IN-SapnaNeural  (Female - warm, natural style)
+TTS_VOICES = [v.strip() for v in os.getenv("TTS_VOICES", os.getenv("TTS_VOICE", "kn-IN-GaganNeural")).split(",") if v.strip()]
 TTS_VOICE = os.getenv("TTS_VOICE", "kn-IN-GaganNeural")
 TTS_RATE = os.getenv("TTS_RATE", "+0%")
 
@@ -50,7 +52,10 @@ FPS = 30
 # Automation safety / anti-spam
 # If 10 articles arrive at once, upload up to MAX_VIDEOS_PER_RUN per hourly run;
 # remaining articles are automatically queued for the next hourly run.
+# MAX_ARTICLE_AGE_DAYS prevents silent 0-video runs across midnight UTC/IST boundaries
+# while still prioritizing today's highest-scoring PDF notifications first.
 MAX_VIDEOS_PER_RUN = int(os.getenv("MAX_VIDEOS_PER_RUN", "3"))
+MAX_ARTICLE_AGE_DAYS = int(os.getenv("MAX_ARTICLE_AGE_DAYS", "2"))
 REQUEST_TIMEOUT = 25
 
 # YouTube upload settings

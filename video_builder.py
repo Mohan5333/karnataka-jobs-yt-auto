@@ -16,7 +16,7 @@ import config
 from scraper import JobArticle
 from sfx_engine import ensure_sfx_pack
 from templates.slide_theme import render_slide_html, render_thumbnail_html
-from tts_engine import resolve_provider, synthesize_speech, _synthesize_gemini
+from tts_engine import is_gemini_quota_exhausted, resolve_provider, synthesize_speech
 
 
 def _probe_duration(media_path: Path) -> float:
@@ -533,7 +533,7 @@ def build_video(
             print(f"[sfx] Encoding branded 4.2s intro clip ({idx + 1}/{len(slides)})...")
             _encode_intro_clip(frames[0], sfx["intro"], bgm_path, clip_path)
         else:
-            if active_provider == "gemini" and tts_calls > 0:
+            if active_provider == "gemini" and tts_calls > 0 and not is_gemini_quota_exhausted():
                 # Polite 16s RPM spacing keeps free-tier Gemini TTS under RPM limits (no robotic fallback!)
                 time.sleep(16.0)
             audio_base = out_dir / f"audio_{idx:02d}"
@@ -541,6 +541,9 @@ def build_video(
             audio_path = synthesize_speech(
                 slide["narration"], audio_base, voice_seed=article.slug, force_provider=active_provider
             )
+            if active_provider == "gemini" and is_gemini_quota_exhausted():
+                active_provider = "sarvam" if config.SARVAM_API_KEY else "edge"
+                print(f"[tts] Gemini quota exhausted — switched remaining slides to consistent {active_provider} narrator.")
             tts_calls += 1
             is_outro = st == "outro"
             is_disc = st == "disclaimer"

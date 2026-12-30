@@ -30,6 +30,18 @@ _MMS_MODEL = None
 _MMS_TOKENIZER = None
 
 
+def is_gemini_quota_exhausted() -> bool:
+    return _GEMINI_QUOTA_EXHAUSTED
+
+
+def pick_edge_voice(voice_seed: str = "") -> str:
+    voices = getattr(config, "TTS_VOICES", None) or [config.TTS_VOICE]
+    if not voice_seed or len(voices) == 1:
+        return voices[0]
+    idx = int(hashlib.sha1(voice_seed.encode("utf-8")).hexdigest(), 16) % len(voices)
+    return voices[idx]
+
+
 def _get_mms_kannada():
     global _MMS_MODEL, _MMS_TOKENIZER
     if _MMS_MODEL is None or _MMS_TOKENIZER is None:
@@ -156,7 +168,15 @@ def _synthesize_gemini(text: str, out_base: Path, voice_seed: str = "") -> tuple
             for model_name in models:
                 url = f"https://generativelanguage.googleapis.com/v1beta/models/{model_name}:generateContent"
                 for attempt in range(2):
-                    resp = requests.post(url, json=payload, headers=headers, timeout=60)
+                    try:
+                        resp = requests.post(url, json=payload, headers=headers, timeout=60)
+                    except requests.RequestException as exc:
+                        last_err = f"{model_name}/{voice_name} -> request error: {exc}"
+                        print(f"[tts:gemini] Attempt {attempt + 1} failed ({last_err})")
+                        if attempt == 0:
+                            time.sleep(3)
+                            continue
+                        break
                     if resp.status_code == 200:
                         data = resp.json()
                         print(f"[tts:gemini] Used model={model_name}, voice={voice_name}")
@@ -173,19 +193,24 @@ def _synthesize_gemini(text: str, out_base: Path, voice_seed: str = "") -> tuple
                 break
 
     if data is None:
-        if "429" in last_err:
+        if "429" in last_err or "quota" in last_err.lower() or "403" in last_err or "401" in last_err:
             _GEMINI_QUOTA_EXHAUSTED = True
         if config.SARVAM_API_KEY:
             print(f"[tts:gemini] Falling back to natural Sarvam AI TTS ({last_err})")
             return _synthesize_sarvam(text, out_base), False
-        print(f"[tts:gemini] Quota/API unavailable ({last_err or 'cached 429'}); falling back to open-source Kannada MMS-TTS (facebook/mms-tts-kan).")
-        return _synthesize_mms_kannada(text, out_base), False
+        chosen_edge = pick_edge_voice(voice_seed)
+        print(
+            f"[tts:gemini] Quota/API unavailable ({last_err or 'cached 429'}); "
+            f"falling back to free unlimited neural Kannada edge-tts ({chosen_edge})."
+        )
+        return _synthesize_edge(text, out_base, voice_seed=voice_seed), False
 
     parts = data.get("candidates", [{}])[0].get("content", {}).get("parts", [])
     inline = next((p["inlineData"] for p in parts if "inlineData" in p), None)
     if not inline:
-        print("[tts:gemini] Empty audio payload; falling back to open-source Kannada MMS-TTS.")
-        return _synthesize_mms_kannada(text, out_base), False
+        chosen_edge = pick_edge_voice(voice_seed)
+        print(f"[tts:gemini] Empty audio payload; falling back to free neural Kannada edge-tts ({chosen_edge}).")
+        return _synthesize_edge(text, out_base, voice_seed=voice_seed), False
 
     mime = inline.get("mimeType", "audio/l16; rate=24000; channels=1")
     raw_audio = base64.b64decode(inline["data"])
@@ -267,19 +292,31 @@ def _synthesize_sarvam(text: str, out_base: Path) -> Path:
     return out_path
 
 
-async def _synthesize_edge_async(text: str, out_path: Path) -> None:
+async def _synthesize_edge_async(text: str, out_path: Path, voice: str) -> None:
     communicate = edge_tts.Communicate(
         text=text,
-        voice=config.TTS_VOICE,
+        voice=voice,
         rate=config.TTS_RATE,
     )
     await communicate.save(str(out_path))
 
 
-def _synthesize_edge(text: str, out_base: Path) -> Path:
+def _synthesize_edge(text: str, out_base: Path, voice_seed: str = "") -> Path:
+    voice = pick_edge_voice(voice_seed)
     out_path = out_base.with_suffix(".mp3")
-    asyncio.run(_synthesize_edge_async(text, out_path))
-    return out_path
+    last_exc = None
+    for attempt in range(3):
+        try:
+            asyncio.run(_synthesize_edge_async(text, out_path, voice=voice))
+            if out_path.exists() and out_path.stat().st_size > 1024:
+                return out_path
+            raise RuntimeError("edge-tts produced empty audio file.")
+        except Exception as exc:
+            last_exc = exc
+            print(f"[tts:edge] Attempt {attempt + 1} failed ({voice}): {exc}")
+            if attempt < 2:
+                time.sleep(2.0 * (attempt + 1))
+    raise RuntimeError(f"edge-tts failed after 3 attempts ({voice}): {last_exc}")
 
 
 def synthesize_speech(text: str, out_base: Path, voice_seed: str = "", force_provider: str = "") -> Path:
@@ -295,5 +332,5 @@ def synthesize_speech(text: str, out_base: Path, voice_seed: str = "", force_pro
     if provider == "mms":
         return _synthesize_mms_kannada(text, out_base)
     if provider == "edge":
-        return _synthesize_edge(text, out_base)
+        return _synthesize_edge(text, out_base, voice_seed=voice_seed)
     raise ValueError(f"Unsupported TTS_PROVIDER: {provider}")
