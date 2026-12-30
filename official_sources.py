@@ -77,6 +77,8 @@ TRUSTED_FACT_DOMAINS = (
     ".gov.in",
     ".nic.in",
     ".bank.in",
+    ".org.in",
+    ".ac.in",
     "adda247.com",
     "careerpower.in",
     "testbook.com",
@@ -87,7 +89,36 @@ TRUSTED_FACT_DOMAINS = (
     "jagranjosh.com",
     "shiksha.com",
     "collegedunia.com",
+    "oliveboard.in",
+    "bankersadda.com",
+    "sarkariresult.com",
+    "affairscloud.com",
+    "recruitment.guru",
+    "jobriya.in",
+    "fresherslive.com",
+    "karnatakacareers.in",
+    "udyogamitra.in",
+    "udyogabindu.com",
 )
+
+
+def _is_trusted_india_url(url: str) -> bool:
+    host = urlparse(url).netloc.lower()
+    if not host:
+        return False
+    return any(d in host for d in TRUSTED_FACT_DOMAINS)
+
+
+def _page_matches_job(text: str, keywords: List[str], org: str = "") -> bool:
+    """Strictly reject unrelated pages (e.g. US sites) that don't actually match this job!"""
+    low = (text or "").lower()
+    if not low or len(low) < 250:
+        return False
+    org_clean = re.sub(r"[^a-z0-9]+", " ", (org or "").lower()).strip()
+    if org_clean and len(org_clean) >= 3 and org_clean.split()[0] not in low:
+        return False
+    hits = sum(1 for k in keywords if len(k) >= 3 and k.lower() in low)
+    return hits >= min(2, max(1, len(keywords)))
 
 
 def _clean(text: str) -> str:
@@ -200,12 +231,12 @@ def discover_pdf_on_official_page(page_url: str, keywords: List[str]) -> Tuple[s
     return "", ""
 
 
-def _search_bing_rss(query: str, max_results: int = 6) -> List[str]:
-    """Free Bing Search RSS — works reliably from GitHub Actions without API keys."""
+def _search_bing_rss(query: str, max_results: int = 8) -> List[str]:
+    """Free Bing Search RSS locked to India locale (cc=IN&mkt=en-IN) & trusted Indian job domains."""
     urls: List[str] = []
     try:
         r = requests.get(
-            f"https://www.bing.com/search?format=rss&q={quote_plus(query)}",
+            f"https://www.bing.com/search?format=rss&cc=IN&mkt=en-IN&setlang=en-IN&q={quote_plus(query + ' India')}",
             headers=HEADERS,
             timeout=12,
         )
@@ -217,7 +248,11 @@ def _search_bing_rss(query: str, max_results: int = 6) -> List[str]:
             if not link or not link.text:
                 continue
             u = link.text.strip()
-            if u.startswith("http") and not any(d in u.lower() for d in SKIP_DOMAINS):
+            if (
+                u.startswith("http")
+                and not any(d in u.lower() for d in SKIP_DOMAINS)
+                and _is_trusted_india_url(u)
+            ):
                 if u not in urls:
                     urls.append(u)
             if len(urls) >= max_results:
@@ -227,12 +262,12 @@ def _search_bing_rss(query: str, max_results: int = 6) -> List[str]:
     return urls
 
 
-def _search_ddg_lite(query: str, max_results: int = 5) -> List[str]:
+def _search_ddg_lite(query: str, max_results: int = 8) -> List[str]:
     urls: List[str] = []
     try:
         r = requests.post(
             "https://lite.duckduckgo.com/lite/",
-            data={"q": query},
+            data={"q": f"{query} India", "kl": "in-en"},
             headers=HEADERS,
             timeout=12,
         )
@@ -245,7 +280,11 @@ def _search_ddg_lite(query: str, max_results: int = 5) -> List[str]:
                 m = re.search(r"uddg=([^&]+)", href)
                 if m:
                     href = unquote(m.group(1))
-            if href.startswith("http") and not any(d in href.lower() for d in SKIP_DOMAINS):
+            if (
+                href.startswith("http")
+                and not any(d in href.lower() for d in SKIP_DOMAINS)
+                and _is_trusted_india_url(href)
+            ):
                 if href not in urls:
                     urls.append(href)
             if len(urls) >= max_results:
@@ -268,19 +307,31 @@ def _rank_url(u: str) -> int:
     return 10
 
 
+def _search_targeted_sites(query: str, max_results: int = 6) -> List[str]:
+    """Targeted search inside reliable Indian recruitment portals when generic RSS returns sparse results."""
+    urls: List[str] = []
+    site_q = f"{query} (site:adda247.com OR site:careerpower.in OR site:testbook.com OR site:pw.live OR site:freejobalert.com OR site:gov.in)"
+    for u in _search_bing_rss(site_q, max_results=max_results):
+        if u not in urls:
+            urls.append(u)
+    if len(urls) < 3:
+        for u in _search_ddg_lite(site_q, max_results=max_results):
+            if u not in urls:
+                urls.append(u)
+    return urls[:max_results]
+
+
 def search_official_and_fact_urls(query: str, limit: int = 6) -> List[str]:
-    """Combine Bing RSS + DuckDuckGo Lite and rank official .gov.in / PDF links first."""
+    """Combine targeted trusted-domain Indian search + Bing RSS + DDG Lite, ranked official PDF first."""
     found: List[str] = []
-    # Query 1: official PDF/portal hunt
-    for u in _search_bing_rss(f"{query} official notification pdf", max_results=6):
+    for u in _search_targeted_sites(query, max_results=6):
         if u not in found:
             found.append(u)
-    # Query 2: complete structured recruitment facts (pay scale, age limit, fee, dates, selection)
-    for u in _search_bing_rss(f"{query} salary age limit application fee last date selection process", max_results=6):
+    for u in _search_bing_rss(f"{query} official notification pdf salary age limit fee", max_results=6):
         if u not in found:
             found.append(u)
     if len(found) < 4:
-        for u in _search_ddg_lite(f"{query} notification pdf eligibility salary age fee", max_results=5):
+        for u in _search_ddg_lite(f"{query} notification pdf eligibility salary age fee", max_results=6):
             if u not in found:
                 found.append(u)
     found.sort(key=_rank_url, reverse=True)
@@ -344,20 +395,28 @@ def _extract_regex_facts(text: str) -> Dict[str, str]:
     if qual_hits:
         facts["qualification"] = ", ".join(qual_hits[:3])
 
-    # 5. Application Fee (General/OBC & SC/ST/Female)
+    # 5. Application Fee (STRICT: must contain 'fee' nearby + currency/Nil/Exempt, never age relaxation!)
     m_fee_gen = re.search(
-        r"(?:general|ur|obc|ews)[^\.\n₹rs]{0,30}?(?:₹|rs\.?\s*)\s*(\d{2,4}(?:\s*/\-)?)(?:[^\.\n]{0,45}?(refund\w*\s*(?:₹|rs\.?\s*)?\d{2,4}))?",
+        r"(?:application\s+fee|exam\s+fee)[^\.\n]{0,60}?(?:general|ur|obc|ews)[^\.\n]{0,25}?(?:₹|rs\.?\s*)\s*(\d{2,4})"
+        r"(?:[^\.\n]{0,45}?(refund\w*\s*(?:₹|rs\.?\s*)?\d{2,4}))?",
         t,
         re.I,
     )
+    if not m_fee_gen:
+        m_fee_gen = re.search(
+            r"(?:general|ur|obc|ews)\s*(?:fee|application\s+fee)\s*[:\-]?\s*(?:₹|rs\.?\s*)\s*(\d{2,4})",
+            t,
+            re.I,
+        )
     if m_fee_gen:
-        val = f"₹{m_fee_gen.group(1).strip().rstrip('/-')}"
-        if m_fee_gen.group(2):
+        val = f"₹{m_fee_gen.group(1).strip()}"
+        if m_fee_gen.lastindex and m_fee_gen.lastindex >= 2 and m_fee_gen.group(2):
             val += f" ({_clean(m_fee_gen.group(2))})"
         facts["application_fee_general"] = val[:55]
 
     m_fee_res = re.search(
-        r"(?:sc\s*/\s*st|pwbd?|pwd|female|women|ex-?servicem)[^\.\n₹rs]{0,35}?(nil|exempt\w*|no\s+fee|(?:₹|rs\.?\s*)\s*(\d{2,4})(?:[^\.\n]{0,45}?(refund\w*))?)",
+        r"(?:application\s+fee|exam\s+fee)[^\.\n]{0,90}?(?:sc\s*/\s*st|pwbd?|pwd|female|women|ex-?servicem)[^\.\n]{0,28}?"
+        r"(nil|exempt\w*|no\s+fee|(?:₹|rs\.?\s*)\s*(\d{2,4})(?:[^\.\n]{0,45}?(refund\w*))?)",
         t,
         re.I,
     )
@@ -368,7 +427,7 @@ def _extract_regex_facts(text: str) -> Dict[str, str]:
         elif m_fee_res.group(2):
             val = f"₹{m_fee_res.group(2)}"
             if m_fee_res.group(3):
-                val += " (Refundable after CBT)"
+                val += " (Refundable)"
             facts["application_fee_reserved"] = val[:55]
 
     # 6. Selection Process stages
@@ -492,7 +551,7 @@ def discover_live_recruitment_articles(limit: int = 12) -> List:
             break
         try:
             r = requests.get(
-                f"https://www.bing.com/search?format=rss&q={quote_plus(q)}",
+                f"https://www.bing.com/search?format=rss&cc=IN&mkt=en-IN&setlang=en-IN&q={quote_plus(q + ' India')}",
                 headers=HEADERS,
                 timeout=12,
             )
@@ -508,7 +567,7 @@ def discover_live_recruitment_articles(limit: int = 12) -> List:
                 u = link_el.text.strip()
                 t = _clean(title_el.text)
                 d = _clean(desc_el.text if desc_el and desc_el.text else "")
-                if not u.startswith("http") or u in seen_urls:
+                if not u.startswith("http") or u in seen_urls or not _is_trusted_india_url(u):
                     continue
                 if any(sd in u.lower() for sd in SKIP_DOMAINS):
                     continue
@@ -663,13 +722,27 @@ def research_and_backfill(article) -> str:
             if resp.status_code != 200 or "html" not in (resp.headers.get("Content-Type") or "").lower():
                 continue
             soup = BeautifulSoup(resp.text, "html.parser")
+            # Also grab any official .gov.in / .nic.in PDF linked inside this trusted recruitment page!
+            if not article.notification_is_pdf:
+                for a in soup.find_all("a", href=True):
+                    href = urljoin(ext_url, a["href"].strip())
+                    if _is_official_url(href) and href.lower().split("?")[0].endswith(".pdf"):
+                        ok, pt = extract_pdf_text(href)
+                        if ok and len(pt) >= 300:
+                            article.notification_link = href
+                            article.notification_is_pdf = True
+                            article.pdf_text = pt
+                            print(f"[official:tier2] Discovered official PDF via trusted portal: {href[:85]}")
+                            break
             for tag in soup(["script", "style", "nav", "footer", "header", "aside"]):
                 tag.decompose()
             text = _clean(soup.get_text(" ", strip=True))
-            if len(text) >= 250:
-                snippets.append(f"[SOURCE ({ext_url[:80]})]\n{text[:2200]}")
-                fetched += 1
-                print(f"[research:web] Verified source: {ext_url[:80]} ({len(text)} chars)")
+            if not _page_matches_job(text, keywords, article.organization):
+                print(f"[research:skip] Irrelevant page rejected: {ext_url[:75]}")
+                continue
+            snippets.append(f"[SOURCE ({ext_url[:80]})]\n{text[:2800]}")
+            fetched += 1
+            print(f"[research:web] Verified matching source: {ext_url[:80]} ({len(text)} chars)")
         except Exception:
             continue
 

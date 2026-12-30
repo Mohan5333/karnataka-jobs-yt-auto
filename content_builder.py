@@ -101,6 +101,17 @@ TERM_KN_DISPLAY = [
     ("Offline", "ಆಫ್‌ಲೈನ್"),
     ("Any Degree", "ಯಾವುದೇ ಪದವಿ"),
     ("Graduate", "ಪದವೀಧರರು"),
+    ("B.E. / B.Tech", "ಬಿ.ಇ. / ಬಿ.ಟೆಕ್"),
+    ("B.E./B.Tech", "ಬಿ.ಇ. / ಬಿ.ಟೆಕ್"),
+    ("ITI / NAC", "ಐಟಿಐ / ಎನ್‌ಎಸಿ"),
+    ("10th / SSLC", "ಎಸ್‌ಎಸ್‌ಎಲ್‌ಸಿ ಪಾಸ್"),
+    ("12th / PUC", "ಪಿಯುಸಿ ಪಾಸ್"),
+    ("Degree / Graduate", "ಪದವಿ"),
+    ("PET / PMT", "ದೈಹಿಕ ಸಾಮರ್ಥ್ಯ ಪರೀಕ್ಷೆ"),
+    ("Written Exam / CBT", "ಕಂಪ್ಯೂಟರ್ ಆಧಾರಿತ ಲಿಖಿತ ಪರೀಕ್ಷೆ"),
+    ("Medical Exam", "ವೈದ್ಯಕೀಯ ಪರೀಕ್ಷೆ"),
+    ("Document Verification", "ದಾಖಲೆ ಪರಿಶೀಲನೆ"),
+    ("Skill / Typing Test", "ಕೌಶಲ್ಯ ಪರೀಕ್ಷೆ"),
     ("Post Graduate", "ಸ್ನಾತಕೋತ್ತರ ಪದವಿ"),
     ("Diploma", "ಡಿಪ್ಲೊಮಾ"),
     ("Degree", "ಪದವಿ"),
@@ -366,8 +377,8 @@ def _adapt_video_with_gemini(article: JobArticle, slides: List[Dict], kind_kn: s
         for i in spoken_indices:
             new_line = narrs.get(str(i))
             if isinstance(new_line, str) and len(new_line.strip()) > 20:
-                # Strip any stray ASCII words that could cause weird English TTS accent
-                cleaned = _pronounce_acronyms(new_line.strip())
+                # Strip any stray ASCII acronyms/terms into natural spoken Kannada
+                cleaned = _localize_to_kn_display(new_line.strip())
                 slides[i]["narration"] = cleaned
                 updated_narr += 1
 
@@ -455,7 +466,7 @@ def build_youtube_metadata(article: JobArticle) -> Dict:
         "ಪರೀಕ್ಷಾ ಅಪ್‌ಡೇಟ್": "Exam Update / Syllabus",
     }.get(kind_kn, "Recruitment")
 
-    vac_num = re.search(r"\d+", article.vacancies)
+    vac_num = re.search(r"\d{1,3}(?:,\d{3})+|\d+", article.vacancies)
     year_m = re.search(r"202\d", article.title)
     year = year_m.group(0) if year_m else str(datetime.now().year)
 

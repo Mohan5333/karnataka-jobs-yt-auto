@@ -356,6 +356,7 @@ def _compute_data_score(article: JobArticle) -> int:
         "upcoming", "mock test", "practice test", "daily quiz", "quiz",
         "admit card", "hall ticket", "intimation slip", "answer key",
         "syllabus", "cut off", "cutoff", "merit list", "result",
+        "announces selection", "selects ", "selected candidates", "hiring plan", "backlog vacancies",
     )
     if any(p in low for p in skip_phrases):
         return -10
@@ -462,8 +463,15 @@ def parse_article(url: str, fallback_category: str = "", fallback_last_date: str
     if not last_date:
         last_date = _extract_last_date_from_text(f"{title} {full_text[:800]}")
 
-    fee_gen = _find_kv(kv, ["general", "obc", "ur"])
-    fee_res = _find_kv(kv, ["sc/st", "sc / st", "pwd", "cat-1", "reserved"])
+    fee_gen = _find_kv(kv, ["application fee", "exam fee", "fee (general", "general/obc fee", "fee for general"])
+    fee_res = _find_kv(kv, ["sc/st fee", "sc / st fee", "reserved fee", "female fee", "fee for sc"])
+    # Reject accidental age-relaxation strings scraped into fee slots!
+    if fee_gen and not re.search(r"(?:₹|rs\.?|inr|nil|free|exempt|\d{2,4})", fee_gen, re.I):
+        fee_gen = ""
+    if fee_gen and "relaxation" in fee_gen.lower():
+        fee_gen = ""
+    if fee_res and ("relaxation" in fee_res.lower() or not re.search(r"(?:₹|rs\.?|inr|nil|free|exempt|\d{2,4})", fee_res, re.I)):
+        fee_res = ""
 
     category = _find_kv(kv, ["category"]) or fallback_category or "Karnataka Jobs"
     location = _find_kv(kv, ["location", "job location", "place"]) or _infer_location_from_title(title)
