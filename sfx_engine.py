@@ -110,18 +110,27 @@ def generate_bell_ding(path: Path) -> Path:
     return _write_wav(path, samples, volume=0.52)
 
 
-def generate_ambient_bed(path: Path, duration_sec: float = 16.0) -> Path:
-    """Upgraded modern corporate-news harmonic pulse bed (16s loop, 100% original & copyright-free)."""
+def generate_ambient_bed(path: Path, duration_sec: float = 16.0, style_seed: str = "") -> Path:
+    """Upgraded modern corporate-news harmonic pulse bed (4 rotating original copyright-free styles)."""
+    import hashlib
+
+    palettes = [
+        # 0: Classic Cmaj broadcast news pulse
+        [(0.0, (130.81, 196.00, 261.63, 329.63), 523.25), (4.0, (110.00, 164.81, 220.00, 261.63), 440.00), (8.0, (174.61, 220.00, 261.63, 349.23), 523.25), (12.0, (146.83, 196.00, 246.94, 293.66), 587.33)],
+        # 1: Gmaj uplifting career alert
+        [(0.0, (196.00, 246.94, 293.66, 392.00), 587.33), (4.0, (164.81, 196.00, 246.94, 329.63), 493.88), (8.0, (130.81, 164.81, 196.00, 261.63), 523.25), (12.0, (146.83, 185.00, 220.00, 293.66), 587.33)],
+        # 2: D minor urgent breaking update
+        [(0.0, (146.83, 174.61, 220.00, 293.66), 587.33), (4.0, (116.54, 146.83, 174.61, 233.08), 466.16), (8.0, (130.81, 164.81, 196.00, 261.63), 523.25), (12.0, (110.00, 164.81, 220.00, 261.63), 440.00)],
+        # 3: Fmaj warm informative guide
+        [(0.0, (174.61, 220.00, 261.63, 349.23), 523.25), (4.0, (146.83, 174.61, 220.00, 293.66), 440.00), (8.0, (116.54, 146.83, 174.61, 233.08), 466.16), (12.0, (130.81, 196.00, 261.63, 329.63), 523.25)],
+    ]
+    p_idx = int(hashlib.sha1(style_seed.encode("utf-8")).hexdigest(), 16) % len(palettes) if style_seed else 0
+    chords = palettes[p_idx]
+    bpms = (2, 2, 2, 3)  # pulses per second (120 / 120 / 120 / 180 subtle rhythm variation)
     n = int(SAMPLE_RATE * duration_sec)
     samples = [0.0] * n
-    chords = [
-        (0.0, (130.81, 196.00, 261.63, 329.63), 523.25),  # Cmaj
-        (4.0, (110.00, 164.81, 220.00, 261.63), 440.00),  # Am
-        (8.0, (174.61, 220.00, 261.63, 349.23), 523.25),  # Fmaj
-        (12.0, (146.83, 196.00, 246.94, 293.66), 587.33), # G
-    ]
     seg_len = int(4.0 * SAMPLE_RATE)
-    beat_len = SAMPLE_RATE // 2  # 120 BPM clean news pulse
+    beat_len = max(1, SAMPLE_RATE // bpms[p_idx])
     for start_t, freqs, arp_freq in chords:
         s0 = int(start_t * SAMPLE_RATE)
         for i in range(seg_len):
@@ -132,9 +141,7 @@ def generate_ambient_bed(path: Path, duration_sec: float = 16.0) -> Path:
             pad_env = math.sin(math.pi * p) ** 0.6
             t = idx / SAMPLE_RATE
             pad = sum(math.sin(2 * math.pi * f * t) for f in freqs) / len(freqs)
-            # Soft warm bass
             bass = 0.28 * math.sin(2 * math.pi * (freqs[0] * 0.5) * t)
-            # Subtle 120-BPM documentary marimba/pluck pulse
             bt = (i % beat_len) / SAMPLE_RATE
             pluck_env = math.exp(-bt * 12.0) * min(1.0, bt / 0.008)
             pluck_pitch = arp_freq * (1.0 if ((i // beat_len) % 2 == 0) else 0.75)
@@ -143,14 +150,17 @@ def generate_ambient_bed(path: Path, duration_sec: float = 16.0) -> Path:
     return _write_wav(path, samples, volume=0.30)
 
 
-def ensure_sfx_pack(sfx_dir: Path) -> dict[str, Path]:
-    """Generate and return paths to all copyright-free branding SFX files."""
+def ensure_sfx_pack(sfx_dir: Path, style_seed: str = "") -> dict[str, Path]:
+    """Generate copyright-free branding SFX: identical intro chime + per-video rotating BGM."""
+    import hashlib
+
+    bgm_idx = int(hashlib.sha1(style_seed.encode("utf-8")).hexdigest(), 16) % 4 if style_seed else 0
     files = {
         "intro": sfx_dir / "intro_chime.wav",
         "whoosh": sfx_dir / "whoosh.wav",
         "pop": sfx_dir / "pop.wav",
         "bell": sfx_dir / "bell_ding.wav",
-        "bgm": sfx_dir / "bgm_bed.wav",
+        "bgm": sfx_dir / f"bgm_bed_{bgm_idx}.wav",
     }
     if not files["intro"].exists():
         generate_intro_chime(files["intro"])
@@ -161,5 +171,5 @@ def ensure_sfx_pack(sfx_dir: Path) -> dict[str, Path]:
     if not files["bell"].exists():
         generate_bell_ding(files["bell"])
     if not files["bgm"].exists():
-        generate_ambient_bed(files["bgm"])
+        generate_ambient_bed(files["bgm"], style_seed=style_seed)
     return files

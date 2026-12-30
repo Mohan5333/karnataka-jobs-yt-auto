@@ -347,13 +347,17 @@ def _encode_slide_clip(
     return duration
 
 
-def _concat_with_xfade(clip_paths: List[Path], video_path: Path, trans_dur: float = 0.45) -> None:
-    """Join clips with rotating PPT / documentary-style FFmpeg xfade transitions."""
+def _concat_with_xfade(clip_paths: List[Path], video_path: Path, trans_dur: float = 0.45, style_seed: str = "") -> None:
+    """Join clips with rotating PPT / documentary-style FFmpeg xfade transitions varied per video."""
+    import hashlib
+
     if len(clip_paths) <= 1:
         subprocess.run(["ffmpeg", "-y", "-i", str(clip_paths[0]), "-c", "copy", str(video_path)], check=True)
         return
 
-    transitions = ["wipeleft", "smoothleft", "circleopen", "slideleft", "dissolve"]
+    base_transitions = ["wipeleft", "smoothleft", "circleopen", "slideleft", "dissolve", "wiperight", "radial"]
+    rot = int(hashlib.sha1(style_seed.encode("utf-8")).hexdigest(), 16) % len(base_transitions) if style_seed else 0
+    transitions = base_transitions[rot:] + base_transitions[:rot]
     durations = [_probe_duration(p) for p in clip_paths]
 
     cmd = ["ffmpeg", "-y"]
@@ -513,7 +517,7 @@ def build_video(
     """Build complete 16:9 interactive MP4 video + thumbnail + metadata.json for one job article."""
     out_dir.mkdir(parents=True, exist_ok=True)
     provider = resolve_provider()
-    sfx = ensure_sfx_pack(out_dir / "_sfx")
+    sfx = ensure_sfx_pack(out_dir / "_sfx", style_seed=article.slug)
 
     custom_bgm = Path("assets/brand_bgm.mp3")
     bgm_path = custom_bgm if custom_bgm.exists() else sfx["bgm"]
@@ -581,7 +585,7 @@ def build_video(
 
     video_path = out_dir / "video.mp4"
     print(f"[video] Applying cinematic PPT xfade transitions across {len(clip_paths)} clips...")
-    _concat_with_xfade(clip_paths, video_path, trans_dur=0.45)
+    _concat_with_xfade(clip_paths, video_path, trans_dur=0.45, style_seed=article.slug)
 
     meta_path = out_dir / "metadata.json"
     meta_path.write_text(
